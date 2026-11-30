@@ -57,7 +57,7 @@ toolchain:
     PREFIX=/path/to/toolchain LLVM_SRC=/path/to/clang-retro/llvm ./build-sdk.sh
 
 `PREFIX/bin` must hold a clang with the MOS target, lld, llvm-ar, llvm-nm
-and llvm-ranlib (the clang-dos packages and the llvm-prebuilt release have
+and llvm-ranlib (the clang-retro packages and the llvm-prebuilt release have
 them). The SDK goes into `PREFIX` itself, because clang reads a
 `mos-PLATFORM.cfg` from the directory it runs from: `PREFIX/bin` gets the
 drivers and the `.cfg` files, `PREFIX/mos-platform` the headers and
