@@ -23,6 +23,6 @@ to [README.llvm-mos-sdk.md](README.llvm-mos-sdk.md).
 
 ## License
 
-The parts from the llvm-mos SDK are under the Apache License v2.0 with
-LLVM Exceptions. The other parts are under the GNU Affero General Public
-License, version 3 only. Refer to [docs/license.md](docs/license.md).
+The SDK is under the Apache License v2.0 with LLVM Exceptions, the
+license of the LLVM Project. The parts from the llvm-mos SDK are by the
+llvm-mos authors. Refer to [docs/license.md](docs/license.md).

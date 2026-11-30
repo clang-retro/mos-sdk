@@ -1,10 +1,25 @@
-# Licenses
+# License
+
+Copyright (C) clang-retro contributors and the llvm-mos authors.
+
+The clang-retro MOS SDK is free software under the Apache License v2.0 with LLVM
+Exceptions (`Apache-2.0 WITH LLVM-exception`), the license of the LLVM
+Project. The full text is in [LICENSE](../LICENSE). If you compile a
+program with it and parts of it go into the program, the LLVM exception
+lets you distribute the program without the notices that sections 4(a),
+4(b) and 4(d) of the license ask for.
 
 The parts imported from the llvm-mos SDK (`CMakeLists.txt`, `cmake/`,
 `examples/`, `mos-platform/`, `test/`, `utils/`, `README.llvm-mos-sdk.md`)
-are under the Apache License v2.0 with LLVM Exceptions, in
-[LICENSE.llvm-mos-sdk](../LICENSE.llvm-mos-sdk), by the llvm-mos authors
-listed in [AUTHORS](../AUTHORS). The NES libraries in `mos-platform/nes`
-(neslib, nesdoug, FamiTone2) keep their own licenses next to them. The
-rest (`build-sdk.sh`, `tests/`, the CI) is under the GNU Affero General
-Public License v3.0 only, in [LICENSE](../LICENSE).
+are by the llvm-mos authors listed in [AUTHORS](../AUTHORS). They have the
+same license, in [LICENSE.llvm-mos-sdk](../LICENSE.llvm-mos-sdk).
+
+These parts come from other projects and keep their own licenses. The
+license file is next to each of them:
+
+- `mos-platform/nes/neslib` (neslib)
+- `mos-platform/nes/nesdoug` (nesdoug)
+- `mos-platform/nes/famitone2` (FamiTone2)
+
+Each contributor keeps the copyright in their own work and contributes
+it under the same license.
