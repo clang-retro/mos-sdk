@@ -1,5 +1,8 @@
 # mos-sdk
 
+[![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
+[![target: 6502](https://clang-retro.github.io/assets/brand/badges/mos.svg)](https://github.com/clang-retro/mos-sdk)
+
 An SDK for 6502-family computers and consoles, built with clang from
 [clang-retro/llvm](https://github.com/clang-retro/llvm), whose MOS backend
 comes from [llvm-mos](https://llvm-mos.org). It is the
