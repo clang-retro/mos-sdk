@@ -1,0 +1,28 @@
+# Tests
+
+[`tests/run-tests.sh`](../tests/run-tests.sh) builds the programs in `tests/`
+(integer arithmetic at every width, calls and the ABI, the C library,
+software floating point, C++) with `mos-sim-clang` at `-Os`, `-O0` and
+`-O2`, runs them in `mos-sim` and compares their output with the `.out`
+files, which come from the same programs compiled for the host:
+
+    PREFIX=/path/to/toolchain tests/run-tests.sh
+
+[`tests/torture/run-torture.py`](../tests/torture/run-torture.py) runs the
+GCC C torture `execute` tests (about 1,500 programs that check their own
+results) from llvm-mos's fork of
+[llvm-test-suite](https://github.com/llvm-mos/llvm-test-suite) the same
+way:
+
+    PREFIX=... TORTURE_SRC=.../SingleSource/Regression/C/gcc-c-torture/execute \
+      tests/torture/run-torture.py -Os -O0
+
+`tests/torture/xfail-LEVEL.txt` lists the tests expected to fail: the ones
+the 6502 cannot run (32-bit `int`, deep stacks, GCC's nested functions,
+x86 assembly) and the few that fail with stock llvm-mos as well. With
+clang-retro/llvm, 1358 of 1514 pass at `-Os` and 1351 at `-O0`, the same
+tests as with stock llvm-mos.
+
+The [CI](../.github/workflows/check.yml) builds the SDK with every platform's
+examples, and runs both, once clang-retro/llvm's llvm-prebuilt release has
+the MOS target.
