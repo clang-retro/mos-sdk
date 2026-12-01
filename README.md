@@ -11,6 +11,8 @@ build script, tests and CI of clang-retro. It supports more than 30
 platforms, for example the Apple II, the Atari 8-bit computers, the
 Commodore 64 and the NES.
 
+Completeness: 30% ([details](docs/completeness.md))
+
 ## Quick start
 
     PREFIX=/path/to/toolchain LLVM_SRC=/path/to/clang-retro/llvm ./build-sdk.sh
