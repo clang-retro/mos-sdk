@@ -34,4 +34,5 @@ others).
 - [Using the SDK](using.md)
 - [Building the SDK](building.md)
 - [Tests](testing.md)
+- [Completeness](completeness.md)
 - [Licenses](license.md)
