@@ -28,7 +28,7 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Scripts
@@ -57,7 +57,7 @@ jobs:
           fi
       - name: Get compiler-rt
         if: env.HAVE_MOS == '1'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: clang-retro/llvm
           ref: ${{ env.LLVM_SHA }}
@@ -77,7 +77,7 @@ jobs:
         run: tests/run-tests.sh
       - name: Get the torture tests
         if: env.HAVE_MOS == '1'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: llvm-mos/llvm-test-suite
           ref: ${{ env.TEST_SUITE_REF }}
