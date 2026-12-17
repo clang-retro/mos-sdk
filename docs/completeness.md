@@ -1,6 +1,6 @@
 # Completeness
 
-The completeness of the SDK is **30%**. This page tells you how to
+The completeness of the SDK is **79%**. This page tells you how to
 measure it and gives the result for each part.
 
 ## Reference
@@ -43,50 +43,52 @@ The script does these steps for each identifier of the reference:
    it as a macro.
 3. The identifier is **implemented** if it is declared, and the common
    sources (`common/c`, `common/crt` and `common/crt0`) define it.
-   A macro in the header is also implemented.
+   A macro in the header is also implemented. Before the script examines
+   a source file, it expands the simple macros of the headers in the
+   directory of the file. For example, in `common/c/math`, `sin64` is
+   `sin`, and `_MATH_ALIAS_d_d(sin)` defines `sinl`.
 
 Completeness = implemented identifiers / identifiers in the reference.
-
-A function that only some platforms define is not implemented. For
-example, `clock`, `time` and `mktime` have definitions only for the
-Neo6502 and the Picocomputer 6502.
 
 ## Result
 
 | Header | Reference | Declared | Implemented | Percent |
 |---|--:|--:|--:|--:|
-| `assert.h` | 2 | 1 | 1 | 50% |
+| `assert.h` | 2 | 2 | 2 | 100% |
 | `ctype.h` | 14 | 14 | 14 | 100% |
 | `errno.h` | 1 | 1 | 1 | 100% |
-| `fenv.h` | 11 | 0 | 0 | 0% |
+| `fenv.h` | 11 | 11 | 11 | 100% |
 | `inttypes.h` | 6 | 4 | 4 | 67% |
-| `locale.h` | 2 | 0 | 0 | 0% |
-| `math.h` | 183 | 5 | 5 | 3% |
+| `locale.h` | 2 | 2 | 2 | 100% |
+| `math.h` | 183 | 183 | 183 | 100% |
 | `setjmp.h` | 2 | 2 | 2 | 100% |
 | `signal.h` | 2 | 2 | 2 | 100% |
 | `stdio.h` | 45 | 45 | 45 | 100% |
-| `stdlib.h` | 39 | 30 | 30 | 77% |
-| `string.h` | 22 | 20 | 20 | 91% |
-| `time.h` | 10 | 8 | 0 | 0% |
+| `stdlib.h` | 39 | 34 | 34 | 87% |
+| `string.h` | 22 | 22 | 22 | 100% |
+| `time.h` | 10 | 10 | 10 | 100% |
 | `uchar.h` | 4 | 0 | 0 | 0% |
 | `wchar.h` | 59 | 0 | 0 | 0% |
 | `wctype.h` | 18 | 0 | 0 | 0% |
-| **Total** | **420** | **132** | **124** | **30%** |
+| **Total** | **420** | **332** | **332** | **79%** |
 
 ## Missing parts
 
-- `math.h`: only `fmin`, `fmax`, `fminf`, `fmaxf` and `isnan`
-  are available. The software floating point of the compiler does the
-  arithmetic, but the library has no other functions.
-- `stdlib.h`: the conversions to floating point (`atof`, `strtod`,
-  `strtof`, `strtold`) and the multibyte functions are missing.
-- `time.h`: the header declares most functions, but the common
-  sources do not define them.
-- `wchar.h`, `wctype.h`, `uchar.h`, `locale.h` and `fenv.h`:
-  only types or nothing.
-- `assert.h`: the `static_assert` macro is missing. Use
-  `_Static_assert`.
-- `string.h`: `strcoll` and `strxfrm` are missing.
+- `wchar.h`, `wctype.h` and `uchar.h`: the wide and multibyte character
+  functions are missing.
+- `stdlib.h`: the multibyte functions (`mblen`, `mbtowc`, `wctomb`,
+  `mbstowcs`, `wcstombs`) are missing.
+- `inttypes.h`: `wcstoimax` and `wcstoumax` are missing.
+
+These parts have limits:
+
+- `locale.h`: only the "C" locale is available.
+- `fenv.h`: only the `FE_TONEAREST` rounding mode is available, and the
+  arithmetic raises no exceptions.
+- `time.h`: the times are UTC. `clock`, `time` and `timespec_get` report
+  an error (-1 or 0) on a platform without a clock. The Neo6502 has
+  `clock`. The Picocomputer 6502 has `clock` and `time`.
+- `math.h`: refer to [math.md](math.md) for the accuracy and the speed.
 
 ## Limits of the method
 

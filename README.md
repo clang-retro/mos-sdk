@@ -11,7 +11,7 @@ build script, tests and CI of clang-retro. It supports more than 30
 platforms, for example the Apple II, the Atari 8-bit computers, the
 Commodore 64 and the NES.
 
-Completeness: 30% ([details](docs/completeness.md))
+Completeness: 79% ([details](docs/completeness.md))
 
 ## Quick start
 

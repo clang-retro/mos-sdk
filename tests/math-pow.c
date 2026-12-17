@@ -1,0 +1,24 @@
+// <math.h> double: pow, sqrt, cbrt, hypot, fmod, remainder.
+#include "math-test.h"
+
+static const dcase dcases[] = {
+  C1(sqrt, 0x1.0000000000000p+1, 0x1.6a09e667f3bcdp+0),
+  C1(sqrt, 0x1.2a05f20000000p+33, 0x1.86a0000000000p+16),
+  C1(cbrt, 0x1.b000000000000p+4, 0x1.8000000000001p+1),
+  C1(cbrt, -0x1.4000000000000p+3, -0x1.13c484138704ep+1),
+  C2(pow, 0x1.0000000000000p+1, 0x1.0000000000000p-1, 0x1.6a09e667f3bcdp+0),
+  C2(pow, 0x1.4000000000000p+3, -0x1.8000000000000p+1, 0x1.0624dd2f1a9fcp-10),
+  C2(pow, -0x1.0000000000000p+1, 0x1.8000000000000p+1, -0x1.0000000000000p+3),
+  C2(hypot, 0x1.8000000000000p+1, 0x1.0000000000000p+2, 0x1.4000000000000p+2),
+  C2(hypot, 0x1.4e718d7d7625ap+664, 0x1.4e718d7d7625ap+664, 0x1.d8f9811335b57p+664),
+  C2(fmod, 0x1.4000000000000p+3, 0x1.8000000000000p+1, 0x1.0000000000000p+0),
+  C2(fmod, -0x1.e000000000000p+2, 0x1.0000000000000p+1, -0x1.8000000000000p+0),
+  C2(remainder, 0x1.4000000000000p+3, 0x1.8000000000000p+1, 0x1.0000000000000p+0),
+  C2(remainder, 0x1.6000000000000p+3, 0x1.0000000000000p+1, -0x1.0000000000000p+0),
+};
+
+int main(void) {
+  printf("table: %u cases\n",
+         run_tables(dcases, sizeof dcases / sizeof dcases[0], NULL, 0));
+  return summary();
+}

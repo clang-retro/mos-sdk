@@ -35,4 +35,5 @@ others).
 - [Building the SDK](building.md)
 - [Tests](testing.md)
 - [Completeness](completeness.md)
+- [Math library](math.md)
 - [Licenses](license.md)

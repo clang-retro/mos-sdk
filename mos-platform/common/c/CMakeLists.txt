@@ -1,3 +1,78 @@
+# The math.h functions from the fdlibm sources of picolibc.
+set(MATH_FDLIBM_SOURCES
+  math/k_cos.c
+  math/k_rem_pio2.c
+  math/k_sin.c
+  math/k_tan.c
+  math/kf_cos.c
+  math/kf_sin.c
+  math/kf_tan.c
+  math/s_acos.c
+  math/s_acosh.c
+  math/s_asin.c
+  math/s_asinh.c
+  math/s_atan.c
+  math/s_atan2.c
+  math/s_atanh.c
+  math/s_cbrt.c
+  math/s_cos.c
+  math/s_cosh.c
+  math/s_erf.c
+  math/s_exp.c
+  math/s_exp10.c
+  math/s_exp2.c
+  math/s_expm1.c
+  math/s_fmod.c
+  math/s_hypot.c
+  math/s_log.c
+  math/s_log10.c
+  math/s_log1p.c
+  math/s_log2.c
+  math/s_pow.c
+  math/s_rem_pio2.c
+  math/s_remainder.c
+  math/s_remquo.c
+  math/s_sin.c
+  math/s_sinh.c
+  math/s_sqrt.c
+  math/s_tan.c
+  math/s_tanh.c
+  math/s_tgamma.c
+  math/sf_acos.c
+  math/sf_acosh.c
+  math/sf_asin.c
+  math/sf_asinh.c
+  math/sf_atan.c
+  math/sf_atan2.c
+  math/sf_atanh.c
+  math/sf_cbrt.c
+  math/sf_cos.c
+  math/sf_cosh.c
+  math/sf_erf.c
+  math/sf_exp.c
+  math/sf_exp10.c
+  math/sf_exp2.c
+  math/sf_expm1.c
+  math/sf_fmod.c
+  math/sf_hypot.c
+  math/sf_lgamma.c
+  math/sf_log.c
+  math/sf_log10.c
+  math/sf_log1p.c
+  math/sf_log2.c
+  math/sf_pow.c
+  math/sf_remainder.c
+  math/sf_remquo.c
+  math/sf_sin.c
+  math/sf_sinh.c
+  math/sf_sqrt.c
+  math/sf_tan.c
+  math/sf_tanh.c
+  math/sf_tgamma.c
+  math/sr_lgamma.c
+  math/srf_lgamma.c
+)
+
 # C standard library and C++ abi.
 add_platform_library(common-c
   # assert.h
@@ -9,11 +84,18 @@ add_platform_library(common-c
   # errno.h
   errno.c
 
+  # fenv.h
+  fenv.c
+
   # inttypes.h
   inttypes.c
 
+  # locale.h
+  locale.c
+
   # math.h
-  math.cc
+  ${MATH_FDLIBM_SOURCES}
+  math/math.cc
 
   # setjmp.h
   setjmp.S
@@ -36,12 +118,16 @@ add_platform_library(common-c
   bsearch.c
   div.cc
   stdlib.cc
+  strtod.cc
   malloc.cc
   malloc.s
   new.cc
   qsort.c
   quick-exit.cc
   scanf.cc
+
+  # time.h
+  time.c
 
   # string.h
   mem.c
@@ -69,6 +155,9 @@ add_platform_library(common-c
 )
 # Prevent the implementation of libcalls from being reduced to a call of those libcalls.
 set_property(SOURCE mem.c PROPERTY COMPILE_OPTIONS -fno-builtin-memset)
+# The fdlibm sources include fdlibm.h from their own directory.
+set_property(SOURCE ${MATH_FDLIBM_SOURCES}
+  APPEND PROPERTY INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/math)
 target_include_directories(common-c SYSTEM BEFORE PUBLIC ${INCLUDE_DIR})
 target_link_libraries(common-c PRIVATE common-asminc)
 

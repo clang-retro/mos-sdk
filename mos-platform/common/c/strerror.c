@@ -24,6 +24,7 @@ __attribute__((weak)) const char *strerror(int n) {
     CASE(ENOMEM);
     CASE(ENOSPC);
     CASE(ENOSYS);
+    CASE(EOVERFLOW);
     CASE(EMFILE);
     CASE(ERANGE);
     CASE(ESPIPE);

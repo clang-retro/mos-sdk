@@ -14,6 +14,12 @@ The parts imported from the llvm-mos SDK (`CMakeLists.txt`, `cmake/`,
 are by the llvm-mos authors listed in [AUTHORS](../AUTHORS). They have the
 same license, in [LICENSE.llvm-mos-sdk](../LICENSE.llvm-mos-sdk).
 
+The fdlibm files in `mos-platform/common/c/math` (`k_*.c`, `kf_*.c`,
+`s_*.c`, `sf_*.c`, `sr_lgamma.c` and `srf_lgamma.c`) come from picolibc.
+They have the license of Sun Microsystems, which is in each file: you can
+use, copy, change and distribute them if you keep the notice in the
+source. A compiled program does not need the notice.
+
 These parts come from other projects and keep their own licenses. The
 license file is next to each of them:
 

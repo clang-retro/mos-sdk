@@ -2,11 +2,17 @@
 
 [`tests/run-tests.sh`](../tests/run-tests.sh) builds the programs in `tests/`
 (integer arithmetic at every width, calls and the ABI, the C library,
-software floating point, C++) with `mos-sim-clang` at `-Os`, `-O0` and
+software floating point, `<math.h>`, `strtod`, `<time.h>`, `<locale.h>`,
+C++) with `mos-sim-clang` at `-Os`, `-O0` and
 `-O2`, runs them in `mos-sim` and compares their output with the `.out`
 files, which come from the same programs compiled for the host:
 
     PREFIX=/path/to/toolchain tests/run-tests.sh
+
+The math tests (`tests/math-*.c`) are small programs, because each must
+fit in 64 KiB. [`tools/math-check.py`](../tools/math-check.py) is a longer
+test of the accuracy and the speed of the math library. It does not run
+in CI. Refer to [math.md](math.md).
 
 [`tests/torture/run-torture.py`](../tests/torture/run-torture.py) runs the
 GCC C torture `execute` tests (about 1,500 programs that check their own

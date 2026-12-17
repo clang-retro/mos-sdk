@@ -46,6 +46,11 @@ lldiv_t lldiv(long long numer, long long denom);
 int atoi(const char *nptr);
 long atol(const char *nptr);
 long long atoll(const char *nptr);
+double atof(const char *nptr);
+double strtod(const char *__restrict__ nptr, char **__restrict__ endptr);
+float strtof(const char *__restrict__ nptr, char **__restrict__ endptr);
+long double strtold(const char *__restrict__ nptr,
+                    char **__restrict__ endptr);
 
 long strtol(const char *__restrict__ nptr, char **__restrict endptr, int base);
 long long strtoll(const char *__restrict__ nptr, char **__restrict endptr,

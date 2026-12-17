@@ -30,6 +30,14 @@ void __assert(const char *file, const char *line, const char *function,
                            #expression))
 #endif
 
+// C11 7.2: static_assert expands to _Static_assert. C++ has its own
+// keyword, and C23 makes static_assert a keyword.
+#if !defined(__cplusplus) &&                                                   \
+    (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
+#undef static_assert
+#define static_assert _Static_assert
+#endif
+
 #ifdef __cplusplus
 }
 #endif
