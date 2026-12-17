@@ -26,8 +26,8 @@ way:
 `tests/torture/xfail-LEVEL.txt` lists the tests expected to fail: the ones
 the 6502 cannot run (32-bit `int`, deep stacks, GCC's nested functions,
 x86 assembly) and the few that fail with stock llvm-mos as well. With
-clang-retro/llvm, 1358 of 1514 pass at `-Os` and 1351 at `-O0`, the same
-tests as with stock llvm-mos.
+clang-retro/llvm, 1359 of 1514 pass at `-Os` and 1354 at `-O0`. The math
+library makes two more tests pass than with stock llvm-mos.
 
 The [CI](../.github/workflows/check.yml) builds the SDK with every platform's
 examples, and runs both, once clang-retro/llvm's llvm-prebuilt release has

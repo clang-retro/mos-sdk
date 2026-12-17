@@ -78,7 +78,6 @@ cmpsi-2.c run  # MOSTestsToSkip
 comp-goto-2.c build  # UnsupportedTests
 eeprof-1.c run  # UnsupportedTests
 enum-3.c build  # MOSTestsToSkip
-float-floor.c build  # TestRequiresLibM TestRequiresLibPrintfFlt
 fprintf-2.c build  # MOSTestsToSkip
 frame-address.c build  # MOSTestsToSkip UnsupportedTests
 ipa-sra-2.c build  # MOSTestsToSkip
