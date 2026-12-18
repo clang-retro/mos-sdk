@@ -1,0 +1,12 @@
+wcstol -1234 end x
+wcstol hex 31 oct 15
+wcstol overflow 1 1
+wcstoul 4000000000
+wcstoll -9000000000000
+wcstoull 1
+wcstoimax 1 wcstoumax 1
+wcstol none 0 n
+wcstod 1 end r
+wcstof 1 wcstold 1
+wcstod inf 1 1
+wcstod non-ascii 1 1

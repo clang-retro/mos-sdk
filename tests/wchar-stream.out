@@ -1,0 +1,4 @@
+fwide 0 1 1
+fputws pq
+wprintf 7 wide narrow     c|
+ungetwc 1

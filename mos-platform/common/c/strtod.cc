@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// strtod, strtof, strtold and atof (ISO C11 7.22.1.1, 7.22.1.3).
+// strtod, strtof, strtold and atof (ISO C11 7.22.1.1, 7.22.1.3), and
+// wcstod, wcstof and wcstold (7.29.4.1.1). One template reads both narrow
+// and wide strings.
 //
 // The functions accept decimal and hexadecimal numbers, INF, INFINITY and
 // NAN. They round to nearest. When the decimal number is exact in the
@@ -13,23 +15,28 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <wchar.h>
 
 #include "float-bits.h"
+#include "util.h"
 
 using namespace __float_bits;
 
 namespace {
 
+using __impl::to_ascii;
+
 /// Return true if S starts with the lowercase word W, in any case.
-bool starts_with(const char *s, const char *w) {
+template <typename C> bool starts_with(const C *s, const char *w) {
   for (; *w; ++s, ++w)
-    if (tolower((unsigned char)*s) != *w)
+    if (tolower(to_ascii(*s)) != *w)
       return false;
   return true;
 }
 
 /// Return the value of the hexadecimal digit C, or -1.
-int hex_digit(char c) {
+template <typename C> int hex_digit(C wc) {
+  char c = char(to_ascii(wc));
   if (c >= '0' && c <= '9')
     return c - '0';
   c = char(tolower((unsigned char)c));
@@ -92,11 +99,11 @@ Wide power_of_ten(unsigned n, bool recip) {
 }
 
 /// Return the number in NPTR as F, and set *ENDPTR to the first character
-/// after the number.
-template <typename F> F string_to(const char *nptr, char **endptr) {
+/// after the number. C is char or wchar_t.
+template <typename F, typename C> F string_to(const C *nptr, C **endptr) {
   using T = Fp<F>;
-  const char *s = nptr;
-  while (isspace((unsigned char)*s))
+  const C *s = nptr;
+  while (isspace(to_ascii(*s)))
     ++s;
   bool neg = false;
   if (*s == '+' || *s == '-')
@@ -107,20 +114,20 @@ template <typename F> F string_to(const char *nptr, char **endptr) {
   if (starts_with(s, "inf")) {
     s += starts_with(s, "infinity") ? 8 : 3;
     if (endptr)
-      *endptr = (char *)s;
+      *endptr = (C *)s;
     return sign * F(__builtin_inf());
   }
   if (starts_with(s, "nan")) {
     s += 3;
     if (*s == '(') { // NAN(n-char-sequence)
-      const char *p = s + 1;
-      while (isalnum((unsigned char)*p) || *p == '_')
+      const C *p = s + 1;
+      while (isalnum(to_ascii(*p)) || *p == '_')
         ++p;
       if (*p == ')')
         s = p + 1;
     }
     if (endptr)
-      *endptr = (char *)s;
+      *endptr = (C *)s;
     return __builtin_copysign(F(__builtin_nan("")), sign);
   }
 
@@ -162,14 +169,14 @@ template <typename F> F string_to(const char *nptr, char **endptr) {
   }
   if (!any) { // No conversion.
     if (endptr)
-      *endptr = (char *)nptr;
+      *endptr = (C *)nptr;
     return F(0);
   }
 
   // The exponent part, only when digits follow.
   bool hex_scaled = false; // exp is binary.
   if ((hex && (*s == 'p' || *s == 'P')) || (!hex && (*s == 'e' || *s == 'E'))) {
-    const char *p = s + 1;
+    const C *p = s + 1;
     bool eneg = false;
     if (*p == '+' || *p == '-')
       eneg = *p++ == '-';
@@ -188,7 +195,7 @@ template <typename F> F string_to(const char *nptr, char **endptr) {
     }
   }
   if (endptr)
-    *endptr = (char *)s;
+    *endptr = (C *)s;
   if (m == 0)
     return sign * F(0);
   if (exp > 100000)
@@ -253,7 +260,25 @@ __attribute__((weak)) long double strtold(const char *__restrict__ nptr,
 
 /// Return the number at the start of NPTR as a double.
 __attribute__((weak)) double atof(const char *nptr) {
-  return string_to<double>(nptr, nullptr);
+  return string_to<double>(nptr, (char **)nullptr);
+}
+
+/// Return the number at the start of the wide string NPTR as a double.
+__attribute__((weak)) double wcstod(const wchar_t *__restrict__ nptr,
+                                    wchar_t **__restrict__ endptr) {
+  return string_to<double>(nptr, endptr);
+}
+
+/// Return the number at the start of the wide string NPTR as a float.
+__attribute__((weak)) float wcstof(const wchar_t *__restrict__ nptr,
+                                   wchar_t **__restrict__ endptr) {
+  return string_to<float>(nptr, endptr);
+}
+
+/// Return the number at the start of the wide string NPTR as a long double.
+__attribute__((weak)) long double wcstold(const wchar_t *__restrict__ nptr,
+                                          wchar_t **__restrict__ endptr) {
+  return string_to<double>(nptr, endptr);
 }
 
 } // extern "C"

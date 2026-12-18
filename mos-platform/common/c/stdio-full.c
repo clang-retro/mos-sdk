@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <wchar.h>
 
 // Flags for representing mode (see fopen()). Note these must fit the same
 // status field as the _IO?BF flags in <stdio.h> and the internal flags below.
@@ -437,10 +438,13 @@ int setvbuf(FILE *restrict stream, char *restrict buf, int mode, size_t size) {
 // Produce a link error if these are used.
 __attribute__((noreturn)) void __stdio_not_yet_implemented(void);
 
-static int prep_read(FILE *stream) {
+// Make STREAM ready to read with the orientation ORIENT (BYTESTREAM or
+// WIDESTREAM). Return EOF if the stream cannot read, or has the other
+// orientation.
+static int prep_read_as(FILE *stream, unsigned orient) {
   if ((stream->bufidx > stream->bufend) ||
-      (stream->status &
-       (FWRITE | FAPPEND | ERRORFLAG | WIDESTREAM | EOFFLAG)) ||
+      (stream->status & (FWRITE | FAPPEND | ERRORFLAG | EOFFLAG |
+                         (orient ^ (WIDESTREAM | BYTESTREAM)))) ||
       !(stream->status & (FREAD | FRW))) {
     /* Function called on illegal (e.g. output) stream. */
     errno = EBADF;
@@ -448,10 +452,13 @@ static int prep_read(FILE *stream) {
     return EOF;
   }
 
-  stream->status |= FREAD | BYTESTREAM;
+  stream->status |= FREAD | orient;
 
   return 0;
 }
+
+// Make STREAM ready to read bytes. Refer to prep_read_as.
+static int prep_read(FILE *stream) { return prep_read_as(stream, BYTESTREAM); }
 
 static int fill_buffer(FILE *stream) {
   /* No need to handle buffers > INT_MAX, as PDCLib doesn't allow them */
@@ -526,9 +533,13 @@ char *fgets(char *restrict s, int size, FILE *restrict stream) {
   return s;
 }
 
-static int prep_write(FILE *stream) {
+// Make STREAM ready to write with the orientation ORIENT (BYTESTREAM or
+// WIDESTREAM). Return EOF if the stream cannot write, or has the other
+// orientation.
+static int prep_write_as(FILE *stream, unsigned orient) {
   if ((stream->bufidx < stream->bufend) || stream->ungetc_buf_full ||
-      (stream->status & (FREAD | ERRORFLAG | WIDESTREAM | EOFFLAG)) ||
+      (stream->status &
+       (FREAD | ERRORFLAG | EOFFLAG | (orient ^ (WIDESTREAM | BYTESTREAM)))) ||
       !(stream->status & (FWRITE | FAPPEND | FRW))) {
     /* Function called on illegal (e.g. input) stream. */
     errno = EBADF;
@@ -536,8 +547,13 @@ static int prep_write(FILE *stream) {
     return EOF;
   }
 
-  stream->status |= FWRITE | BYTESTREAM;
+  stream->status |= FWRITE | orient;
   return 0;
+}
+
+// Make STREAM ready to write bytes. Refer to prep_write_as.
+static int prep_write(FILE *stream) {
+  return prep_write_as(stream, BYTESTREAM);
 }
 
 __attribute__((always_inline)) static int write_byte(char c, void *ctx) {
@@ -600,6 +616,44 @@ int puts(const char *s) {
   if (stdout->status & _IONBF)
     return flush_buffer(stdout);
   return 0;
+}
+
+// Wide character input/output. The byte B is the wide character B.
+
+/// Set the orientation of STREAM if it has none: wide if MODE is more than
+/// zero, byte if MODE is less than zero. Return more than zero if STREAM is
+/// wide-oriented, less than zero if it is byte-oriented, else zero.
+int fwide(FILE *stream, int mode) {
+  if (!(stream->status & (WIDESTREAM | BYTESTREAM)) && mode)
+    stream->status |= mode > 0 ? WIDESTREAM : BYTESTREAM;
+  return stream->status & WIDESTREAM ? 1 : stream->status & BYTESTREAM ? -1 : 0;
+}
+
+/// Read the next byte from the wide-oriented STREAM as a wide character.
+/// Return WEOF at end of file or on an error.
+wint_t fgetwc(FILE *stream) {
+  if (prep_read_as(stream, WIDESTREAM) == EOF)
+    return WEOF;
+  return btowc(read_char(stream));
+}
+
+/// Write the wide character C to the wide-oriented STREAM. Return C, or WEOF
+/// on an error. If C has no multibyte form, set errno to EILSEQ.
+wint_t fputwc(wchar_t c, FILE *stream) {
+  if (prep_write_as(stream, WIDESTREAM) == EOF)
+    return WEOF;
+  int b = wctob(c);
+  if (b == EOF) {
+    errno = EILSEQ;
+    stream->status |= ERRORFLAG;
+    return WEOF;
+  }
+  if (write_char((char)b, stream) == EOF)
+    return WEOF;
+  if (stream->status & _IONBF)
+    if (flush_buffer(stream) == EOF)
+      return WEOF;
+  return c;
 }
 
 int ungetc(int c, FILE *stream) {

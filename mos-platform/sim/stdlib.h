@@ -7,7 +7,9 @@
 extern "C" {
 #endif
 
-unsigned long clock();
+// The cycle counter of the simulator. The type agrees with clock in
+// <time.h>, so a program can include both headers.
+long clock(void);
 void reset_clock();
 
 #ifdef __cplusplus
