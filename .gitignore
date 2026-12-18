@@ -9,4 +9,5 @@
 /build/
 /build-*/
 /tests-out/
+/torture-out/
 __pycache__/

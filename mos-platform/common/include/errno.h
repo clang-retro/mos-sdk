@@ -24,6 +24,7 @@ extern int _errno;
 #define ENOSPC 28
 #define ENOSYS 38
 #define ENOEXEC 8
+#define EOVERFLOW 75
 #define EMFILE 24
 #define ERANGE 34
 #define ESPIPE 29

@@ -68,6 +68,21 @@ __attribute__((weak)) int strncmp(const char *s1, const char *s2, size_t n) {
   }
 }
 
+// Only the "C" locale is available. In it, the collation order is the
+// order of strcmp.
+__attribute__((weak)) int strcoll(const char *s1, const char *s2) {
+  return strcmp(s1, s2);
+}
+
+// In the "C" locale, the transformation of a string is the string itself.
+__attribute__((weak)) size_t strxfrm(char *__restrict__ s1,
+                                     const char *__restrict__ s2, size_t n) {
+  const size_t len = strlen(s2);
+  if (len < n)
+    memcpy(s1, s2, len + 1);
+  return len;
+}
+
 // Search functions
 
 __attribute__((weak)) char *strchr(const char *s, int c) {

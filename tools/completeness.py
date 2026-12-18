@@ -110,15 +110,64 @@ def header_text(name, seen=None):
     return text
 
 
+OBJ_MACRO_RE = re.compile(r"^\s*#\s*define\s+(\w+)\s+(\w+)\s*$", re.M)
+FN_MACRO_RE = re.compile(
+    r"^\s*#\s*define\s+(\w+)\((\w+)\)((?:[^\n]*\\\n)*[^\n]*)$", re.M)
+
+
+def local_macros(d):
+    """Return the simple macros of the headers in directory D.
+
+    The result is (renames, functions). RENAMES maps an object-like macro
+    to the identifier that it expands to (for example sin64 to sin).
+    FUNCTIONS maps a one-parameter function-like macro to its body (for
+    example _MATH_ALIAS_d_d, which defines the long double function, or
+    _NAME_64, which expands to its argument).
+    """
+    renames, functions = {}, {}
+    for f in sorted(os.listdir(d)):
+        if f.endswith(".h"):
+            text = read(os.path.join(d, f))
+            renames.update(OBJ_MACRO_RE.findall(text))
+            for name, param, body in FN_MACRO_RE.findall(text):
+                if "##" in body or body.strip() == param:
+                    functions[name] = (param,
+                                       body.replace("\\\n", " ").strip())
+    return renames, functions
+
+
+def expand(text, macros):
+    """Return TEXT without comments and with the simple macros of
+    local_macros() expanded."""
+    renames, functions = macros
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    for name, (param, body) in functions.items():
+        def sub(m, param=param, body=body):
+            arg = m.group(1)
+            out = re.sub(r"\b%s\s*##\s*" % param, arg, body)
+            out = re.sub(r"\b%s\b" % param, arg, out)
+            return out if out == arg else "\n" + out + "\n"
+        text = re.sub(r"\b%s\((\w+)\)" % name, sub, text)
+    if renames:
+        text = re.sub(r"\b(\w+)\b",
+                      lambda m: renames.get(m.group(1), m.group(1)), text)
+    return text
+
+
 def source_texts(top, skip=()):
-    """Return a list of (path, text) for the source files below TOP."""
+    """Return a list of (path, text) for the source files below TOP.
+
+    Each text has the simple macros of the headers in its directory
+    expanded (see local_macros()).
+    """
     out = []
     for d, dirs, files in os.walk(top):
         dirs[:] = [x for x in dirs if os.path.join(d, x) not in skip]
+        macros = local_macros(d)
         for f in sorted(files):
             if f.endswith(SRC_EXT):
                 p = os.path.join(d, f)
-                out.append((p, read(p)))
+                out.append((p, expand(read(p), macros)))
     return out
 
 
@@ -138,7 +187,7 @@ def is_defined(name, sources):
     """Return True when one of SOURCES defines the function NAME."""
     n = re.escape(name)
     asm = re.compile(r"^\s*(%s\s*:|\.globa?l\s+%s\b|\.set\s+%s\b)" % (n, n, n), re.M)
-    c_def = re.compile(r"^(?:[A-Za-z_][^;#\n]*?\b)?%s\s*\(([^;{]*?)\)\s*(noexcept\s*)?\{" % n, re.M | re.S)
+    c_def = re.compile(r"^[ \t]*(?:[A-Za-z_][^;#\n]*?\b)?%s\s*\(([^;{]*?)\)\s*(noexcept\s*)?\{" % n, re.M | re.S)
     alias = re.compile(r"\b%s\b[^;]*__attribute__\s*\(\(\s*alias" % n)
     for path, text in sources:
         if path.endswith((".s", ".S", ".inc")):

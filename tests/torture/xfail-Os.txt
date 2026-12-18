@@ -56,7 +56,6 @@
 960521-1.c run  # MOSTestsToSkip
 980605-1.c build  # MOSTestsToSkip TestRequiresLibPrintfFlt
 980608-1.c build  # UnsupportedTests
-980709-1.c build  # TestRequiresLibM TestRequiresLibPrintfFlt
 990208-1.c run  # UnsupportedTests
 990413-2.c build  # TestRequiresLibPrintfFlt X86OnlyTests
 alias-1.c build  # TestRequiresLibPrintfFlt UnsupportedTests
