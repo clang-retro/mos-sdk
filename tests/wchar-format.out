@@ -1,0 +1,18 @@
+swprintf 28
+swprintf: "42|   ab|z  |narrow|c|ff|%|\x{20ac}"
+swprintf overflow 1
+swprintf prec: "ab     x|"
+snprintf 14 [wide][w][  v]
+snprintf euro 1 1
+snprintf trunc 6 abc
+swscanf 4 17 narrow Z
+swscanf ls: "word"
+swscanf scanset 2 123
+swscanf set: "abc"
+swscanf fail 0
+swscanf eof -1
+sscanf 2 th
+sscanf ls: "hi"
+wcsftime 41
+wcsftime: "1999-12-31 23:59:58 Fri December 365 99 %"
+wcsftime small 0

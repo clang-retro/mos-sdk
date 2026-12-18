@@ -16,8 +16,11 @@ extern "C" {
 
 // Originally from the Public Domain C Library (PDCLib).
 
+#ifndef _FILE_DEFINED
+#define _FILE_DEFINED
 struct _FILE;
 typedef struct _FILE FILE;
+#endif
 
 #define BUFSIZ 256
 #define EOF (-1)

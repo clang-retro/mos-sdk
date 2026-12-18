@@ -14,7 +14,7 @@ int isblank(int c) {
 
 int iscntrl(int c) {
   char ch = (char)c;
-  return ch < ' ';
+  return ch < ' ' || ch == 0x7f /*DEL*/;
 }
 
 int isdigit(int c) {

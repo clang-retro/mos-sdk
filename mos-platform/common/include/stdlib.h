@@ -199,6 +199,17 @@ void *bsearch(const void *key, const void *base, size_t nmemb, size_t size,
 void qsort(void *base, size_t nmemb, size_t size,
            int (*compar)(const void *, const void *));
 
+// Multibyte and wide character conversion. The "C" locale uses one byte for
+// each character, and the byte B is the wide character B.
+
+int mblen(const char *s, size_t n);
+int mbtowc(wchar_t *__restrict__ pwc, const char *__restrict__ s, size_t n);
+int wctomb(char *s, wchar_t wc);
+size_t mbstowcs(wchar_t *__restrict__ pwcs, const char *__restrict__ s,
+                size_t n);
+size_t wcstombs(char *__restrict__ s, const wchar_t *__restrict__ pwcs,
+                size_t n);
+
 #ifdef __cplusplus
 }
 #endif

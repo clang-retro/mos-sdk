@@ -1,6 +1,6 @@
 # Completeness
 
-The completeness of the SDK is **79%**. This page tells you how to
+The completeness of the SDK is **100%**. This page tells you how to
 measure it and gives the result for each part.
 
 ## Reference
@@ -58,29 +58,24 @@ Completeness = implemented identifiers / identifiers in the reference.
 | `ctype.h` | 14 | 14 | 14 | 100% |
 | `errno.h` | 1 | 1 | 1 | 100% |
 | `fenv.h` | 11 | 11 | 11 | 100% |
-| `inttypes.h` | 6 | 4 | 4 | 67% |
+| `inttypes.h` | 6 | 6 | 6 | 100% |
 | `locale.h` | 2 | 2 | 2 | 100% |
 | `math.h` | 183 | 183 | 183 | 100% |
 | `setjmp.h` | 2 | 2 | 2 | 100% |
 | `signal.h` | 2 | 2 | 2 | 100% |
 | `stdio.h` | 45 | 45 | 45 | 100% |
-| `stdlib.h` | 39 | 34 | 34 | 87% |
+| `stdlib.h` | 39 | 39 | 39 | 100% |
 | `string.h` | 22 | 22 | 22 | 100% |
 | `time.h` | 10 | 10 | 10 | 100% |
-| `uchar.h` | 4 | 0 | 0 | 0% |
-| `wchar.h` | 59 | 0 | 0 | 0% |
-| `wctype.h` | 18 | 0 | 0 | 0% |
-| **Total** | **420** | **332** | **332** | **79%** |
+| `uchar.h` | 4 | 4 | 4 | 100% |
+| `wchar.h` | 59 | 59 | 59 | 100% |
+| `wctype.h` | 18 | 18 | 18 | 100% |
+| **Total** | **420** | **420** | **420** | **100%** |
 
-## Missing parts
+## Limits
 
-- `wchar.h`, `wctype.h` and `uchar.h`: the wide and multibyte character
-  functions are missing.
-- `stdlib.h`: the multibyte functions (`mblen`, `mbtowc`, `wctomb`,
-  `mbstowcs`, `wcstombs`) are missing.
-- `inttypes.h`: `wcstoimax` and `wcstoumax` are missing.
-
-These parts have limits:
+All identifiers of the reference are implemented. These parts have
+limits:
 
 - `locale.h`: only the "C" locale is available.
 - `fenv.h`: only the `FE_TONEAREST` rounding mode is available, and the
@@ -89,6 +84,11 @@ These parts have limits:
   an error (-1 or 0) on a platform without a clock. The Neo6502 has
   `clock`. The Picocomputer 6502 has `clock` and `time`.
 - `math.h`: refer to [math.md](math.md) for the accuracy and the speed.
+- `wchar.h`, `wctype.h`, `uchar.h` and the multibyte functions: the
+  multibyte encoding uses one byte for each character, and the character
+  classes contain only ASCII characters. Refer to [wchar.md](wchar.md).
+- `stdio.h` and `wchar.h`: `scanf` and `wscanf` do not read
+  floating-point numbers.
 
 ## Limits of the method
 

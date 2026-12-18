@@ -23,7 +23,7 @@ void _Exit(int status) {
   __builtin_unreachable();
 }
 
-unsigned long clock() {
+long clock(void) {
   // reading first byte latches whole 32-bit value
   // so it needs to be read byte by byte in correct order
   unsigned long ticks;

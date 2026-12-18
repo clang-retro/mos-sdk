@@ -3,7 +3,7 @@
 [`tests/run-tests.sh`](../tests/run-tests.sh) builds the programs in `tests/`
 (integer arithmetic at every width, calls and the ABI, the C library,
 software floating point, `<math.h>`, `strtod`, `<time.h>`, `<locale.h>`,
-C++) with `mos-sim-clang` at `-Os`, `-O0` and
+the wide character functions, C++) with `mos-sim-clang` at `-Os`, `-O0` and
 `-O2`, runs them in `mos-sim` and compares their output with the `.out`
 files, which come from the same programs compiled for the host:
 

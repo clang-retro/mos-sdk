@@ -6,9 +6,12 @@
 #include <stdio.h>
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <type_traits>
+#include <wchar.h>
 
 #include "util.h"
 #include "varint.h"
@@ -24,18 +27,48 @@ namespace {
 */
 #define E_suppressed 1 << 0
 
+/// The type of one input character or EOF: int for the scanf family, long
+/// for the wscanf family (CharT is wchar_t).
+template <typename CharT>
+using Int = std::conditional_t<sizeof(CharT) == 1, int, long>;
+
+/// Return the input character C as an argument for <ctype.h>. A wide
+/// character that is not ASCII becomes 0x80, which is in no class.
+template <typename CharT> int ascii(Int<CharT> c) {
+  if constexpr (sizeof(CharT) == 1)
+    return c;
+  else
+    return (unsigned long)c < 0x80 ? (int)c : 0x80;
+}
+
+/// Return the format character C as a nonnegative code.
+template <typename CharT> Int<CharT> code(CharT c) {
+  if constexpr (sizeof(CharT) == 1)
+    return (unsigned char)c;
+  else
+    return (Int<CharT>)c;
+}
+
 /* Helper function to get a character from the string or stream, whatever is
    used for input. When reading from a string, returns EOF on end-of-string
    so that handling of the return value can be uniform for both streams and
    strings.
 */
-int get(Status *status) {
-  int rc = EOF;
+template <typename CharT> Int<CharT> get(Status *status) {
+  Int<CharT> rc = EOF;
 
-  if (status->stream)
-    rc = getc(status->stream);
-  else
-    rc = (*status->s == '\0') ? EOF : (unsigned char)*((status->s)++);
+  if (status->stream) {
+    if constexpr (sizeof(CharT) == 1)
+      rc = getc(status->stream);
+    else
+      rc = getwc(status->stream);
+  } else {
+    const CharT *s = (const CharT *)status->s;
+    if (*s != 0) {
+      rc = code(*s);
+      status->s += sizeof(CharT);
+    }
+  }
 
   if (rc != EOF) {
     status->i++;
@@ -48,20 +81,26 @@ int get(Status *status) {
 /* Helper function to put a read character back into the string or stream,
    whatever is used for input.
 */
-void unget(int c, Status *status) {
-  if (status->stream)
-    ungetc(c, status->stream); /* TODO: Error? */
-  else
-    --(status->s);
+template <typename CharT> void unget(Int<CharT> c, Status *status) {
+  if (status->stream) {
+    if constexpr (sizeof(CharT) == 1)
+      ungetc(c, status->stream); /* TODO: Error? */
+    else
+      ungetwc(c, status->stream);
+  } else {
+    status->s -= sizeof(CharT);
+  }
 
   status->i--;
   status->current--;
 }
 
 /* Helper function to check if a character is part of a given scanset */
-bool in_scanset(const char *scanlist, const char *end_scanlist, int rc) {
+template <typename CharT>
+bool in_scanset(const CharT *scanlist, const CharT *end_scanlist,
+                Int<CharT> rc) {
   /* SOLAR */
-  int previous = -1;
+  Int<CharT> previous = -1;
 
   while (scanlist != end_scanlist) {
     if (*scanlist == '-' && previous != -1) {
@@ -71,33 +110,67 @@ bool in_scanset(const char *scanlist, const char *end_scanlist, int rc) {
         return rc == '-';
       }
 
-      while (++previous <= (unsigned char)*scanlist)
+      while (++previous <= code(*scanlist))
         if (previous == rc)
           return true;
 
       previous = -1;
     } else {
       /* not a scangroup, check verbatim */
-      if (rc == (unsigned char)*scanlist)
+      if (rc == code(*scanlist))
         return true;
 
-      previous = (unsigned char)(*scanlist++);
+      previous = code(*scanlist++);
     }
   }
 
   return false;
 }
 
-const char *scan(const char *spec, Status *status) {
+/// Store the input character RC at *DST and move *DST past it. WIDE selects
+/// a wchar_t target; else RC must have a one-byte form. Return false (and
+/// set errno to EILSEQ) if it has none.
+template <typename CharT> bool store(void **dst, bool wide, Int<CharT> rc) {
+  if (wide) {
+    wchar_t *d = (wchar_t *)*dst;
+    *d++ = (wchar_t)rc;
+    *dst = d;
+    return true;
+  }
+  if constexpr (sizeof(CharT) > 1) {
+    if ((unsigned long)rc > 0xFF) {
+      errno = EILSEQ;
+      return false;
+    }
+  }
+  char *d = (char *)*dst;
+  *d++ = (char)rc;
+  *dst = d;
+  return true;
+}
+
+/// Write a null character at DST, which is wchar_t if WIDE, else char.
+void store_null(void *dst, bool wide) {
+  if (wide)
+    *(wchar_t *)dst = 0;
+  else
+    *(char *)dst = '\0';
+}
+
+/// Read the input item for the conversion specification at SPEC, which
+/// starts with '%'. Return the position after it, SPEC if it is not valid,
+/// or a null pointer on a matching or input failure. CharT is char for the
+/// scanf family and wchar_t for the wscanf family.
+template <typename CharT> const CharT *scan(const CharT *spec, Status *status) {
   /* generic input character */
-  int rc;
-  const char *prev_spec;
-  const char *orig_spec = spec;
+  Int<CharT> rc;
+  const CharT *prev_spec;
+  const CharT *orig_spec = spec;
   bool value_parsed;
 
   if (*++spec == '%') {
     /* %% -> match single '%' */
-    rc = get(status);
+    rc = get<CharT>(status);
 
     switch (rc) {
     case EOF:
@@ -110,7 +183,7 @@ const char *scan(const char *spec, Status *status) {
       return ++spec;
 
     default:
-      unget(rc, status);
+      unget<CharT>(rc, status);
       break;
     }
   }
@@ -133,7 +206,7 @@ const char *scan(const char *spec, Status *status) {
      conversion specifier - just what we need.
   */
   prev_spec = spec;
-  status->width = __simple_strtoui(spec, (char **)&spec);
+  status->width = parse_uint(&spec);
 
   if (spec == prev_spec)
     status->width = SIZE_MAX;
@@ -193,6 +266,9 @@ const char *scan(const char *spec, Status *status) {
   /* whether valid input had been parsed */
   value_parsed = false;
 
+  /* %lc, %ls and %l[ store wide characters. */
+  const bool wide = size == sizeof(long);
+
   switch (*spec) {
   case 'u':
   case 'd':
@@ -222,19 +298,20 @@ const char *scan(const char *spec, Status *status) {
     break;
 
   case 'c': {
-    char *c = NULL;
+    void *c = NULL;
 
     if (!(status->flags & E_suppressed))
-      c = va_arg(status->arg, char *);
+      c = va_arg(status->arg, void *);
 
     /* for %c, default width is one */
     if (status->width == SIZE_MAX)
       status->width = 1;
 
     /* reading until width reached or input exhausted */
-    while (status->current < status->width && (rc = get(status)) != EOF) {
-      if (c != NULL)
-        *c++ = rc;
+    while (status->current < status->width &&
+           (rc = get<CharT>(status)) != EOF) {
+      if (c != NULL && !store<CharT>(&c, wide, rc))
+        return NULL;
 
       value_parsed = true;
     }
@@ -253,19 +330,20 @@ const char *scan(const char *spec, Status *status) {
   }
 
   case 's': {
-    char *c = NULL;
+    void *c = NULL;
 
     if (!(status->flags & E_suppressed))
-      c = va_arg(status->arg, char *);
+      c = va_arg(status->arg, void *);
 
-    while (status->current < status->width && (rc = get(status)) != EOF) {
-      if (isspace(rc)) {
-        unget(rc, status);
+    while (status->current < status->width &&
+           (rc = get<CharT>(status)) != EOF) {
+      if (isspace(ascii<CharT>(rc))) {
+        unget<CharT>(rc, status);
 
         if (value_parsed) {
           /* matching sequence terminated by whitespace */
           if (c != NULL) {
-            *c = '\0';
+            store_null(c, wide);
             ++status->n;
           }
 
@@ -276,8 +354,8 @@ const char *scan(const char *spec, Status *status) {
         }
       } else {
         /* match */
-        if (c != NULL)
-          *c++ = rc;
+        if (c != NULL && !store<CharT>(&c, wide, rc))
+          return NULL;
 
         value_parsed = true;
       }
@@ -286,7 +364,7 @@ const char *scan(const char *spec, Status *status) {
     /* width or input exhausted */
     if (value_parsed) {
       if (c != NULL) {
-        *c = '\0';
+        store_null(c, wide);
         ++status->n;
       }
 
@@ -300,12 +378,12 @@ const char *scan(const char *spec, Status *status) {
   }
 
   case '[': {
-    const char *endspec = spec;
+    const CharT *endspec = spec;
     bool negative_scanlist = false;
-    char *c = NULL;
+    void *c = NULL;
 
     if (!(status->flags & E_suppressed))
-      c = va_arg(status->arg, char *);
+      c = va_arg(status->arg, void *);
 
     if (*++endspec == '^') {
       negative_scanlist = true;
@@ -320,28 +398,29 @@ const char *scan(const char *spec, Status *status) {
     } while (*endspec != ']');
 
     /* read according to scanlist, equiv. to %s above */
-    while (status->current < status->width && (rc = get(status)) != EOF) {
+    while (status->current < status->width &&
+           (rc = get<CharT>(status)) != EOF) {
       if (negative_scanlist) {
         if (in_scanset(spec, endspec, rc)) {
-          unget(rc, status);
+          unget<CharT>(rc, status);
           break;
         }
       } else {
         if (!in_scanset(spec, endspec, rc)) {
-          unget(rc, status);
+          unget<CharT>(rc, status);
           break;
         }
       }
 
-      if (c != NULL)
-        *c++ = rc;
+      if (c != NULL && !store<CharT>(&c, wide, rc))
+        return NULL;
       value_parsed = true;
     }
 
     /* width or input exhausted */
     if (value_parsed) {
       if (c != NULL) {
-        *c = '\0';
+        store_null(c, wide);
         ++status->n;
       }
 
@@ -381,11 +460,12 @@ const char *scan(const char *spec, Status *status) {
     bool prefix_parsed = false;
     signed char sign = 0;
 
-    while (status->current < status->width && (rc = get(status)) != EOF) {
-      if (isspace(rc)) {
+    while (status->current < status->width &&
+           (rc = get<CharT>(status)) != EOF) {
+      if (isspace(ascii<CharT>(rc))) {
         if (sign) {
           /* matching sequence terminated by whitespace */
-          unget(rc, status);
+          unget<CharT>(rc, status);
           break;
         } else {
           /* leading whitespace not counted against width */
@@ -406,7 +486,7 @@ const char *scan(const char *spec, Status *status) {
           default:
             /* not a sign; put back character */
             sign = 1;
-            unget(rc, status);
+            unget<CharT>(rc, status);
             break;
           }
         } else {
@@ -420,24 +500,24 @@ const char *scan(const char *spec, Status *status) {
                 status->base = 10;
               }
 
-              unget(rc, status);
+              unget<CharT>(rc, status);
             } else {
               /* starts with zero, so it might be a prefix. */
               /* check what follows next (might be 0x...) */
               if (status->current < status->width &&
-                  (rc = get(status)) != EOF) {
-                if (tolower(rc) == 'x') {
+                  (rc = get<CharT>(status)) != EOF) {
+                if (tolower(ascii<CharT>(rc)) == 'x') {
                   /* 0x... would be prefix for hex base... */
                   if ((status->base == 0) || (status->base == 16)) {
                     status->base = 16;
                   } else {
                     /* ...unless already set to other value */
-                    unget(rc, status);
+                    unget<CharT>(rc, status);
                     value_parsed = true;
                   }
                 } else {
                   /* 0... but not 0x.... would be octal prefix */
-                  unget(rc, status);
+                  unget<CharT>(rc, status);
 
                   if (status->base == 0)
                     status->base = 8;
@@ -452,11 +532,11 @@ const char *scan(const char *spec, Status *status) {
               }
             }
           } else {
-            signed char digit = __parse_digit(rc, status->base);
+            signed char digit = __parse_digit(ascii<CharT>(rc), status->base);
 
             if (digit < 0) {
               /* end of input item */
-              unget(rc, status);
+              unget<CharT>(rc, status);
               break;
             }
 
@@ -496,10 +576,95 @@ const char *scan(const char *spec, Status *status) {
   return NULL;
 }
 
+/// Read input as FORMAT tells, from the stream or string in STATUS. Return
+/// the number of assigned items, or EOF if an input failure occurs before
+/// the first conversion. CharT is char for the scanf family and wchar_t for
+/// the wscanf family.
+template <typename CharT> int scan_from(const CharT *format, Status *status) {
+  status->base = 0;
+  status->flags = 0;
+  status->n = 0;
+  status->i = 0;
+  status->width = 0;
+  status->prec = EOF;
+  status->mode = sizeof(CharT) > 1 ? STATUS_WIDE : 0;
+
+  while (*format != 0) {
+    const CharT *rc;
+
+    if ((*format != '%') || ((rc = scan(format, status)) == format)) {
+      Int<CharT> c;
+
+      /* No conversion specifier, match verbatim */
+      if (isspace(ascii<CharT>(code(*format)))) {
+        /* Whitespace char in format string: Skip all whitespaces */
+        /* No whitespaces in input does not result in matching error */
+        while ((c = get<CharT>(status)) != EOF && isspace(ascii<CharT>(c)))
+          ;
+        if (c != EOF)
+          unget<CharT>(c, status);
+      } else {
+        /* Non-whitespace char in format string: Match verbatim */
+        if ((c = get<CharT>(status)) != code(*format)) {
+          if (c != EOF) {
+            /* Matching error */
+            unget<CharT>(c, status);
+          } else if (status->n == 0) {
+            /* Early input error */
+            va_end(status->arg);
+            return EOF;
+          }
+
+          va_end(status->arg);
+          return status->n;
+        }
+      }
+
+      ++format;
+    } else {
+      /* NULL return code indicates matching error */
+      if (rc == NULL) {
+        if (!status->stream && *(const CharT *)status->s == '\n' &&
+            status->n == 0)
+          status->n = EOF;
+        break;
+      }
+
+      /* Continue parsing after conversion specifier */
+      format = rc;
+    }
+  }
+
+  va_end(status->arg);
+  return status->n;
+}
+
+/// Read input from STREAM as FORMAT tells. Refer to scan_from.
+template <typename CharT>
+int scan_stream(FILE *stream, const CharT *format, va_list arg) {
+  Status status;
+  status.s = NULL;
+  status.stream = stream;
+  va_copy(status.arg, arg);
+  return scan_from(format, &status);
+}
+
+/// Read input from the string S as FORMAT tells. Refer to scan_from.
+template <typename CharT>
+int scan_string(const CharT *s, const CharT *format, va_list arg) {
+  Status status;
+  status.s = (char *)s;
+  status.stream = NULL;
+  va_copy(status.arg, arg);
+  return scan_from(format, &status);
+}
+
 } // namespace
 
 extern "C" {
 
+/// Read input from STREAM as FORMAT tells. Return the number of assigned
+/// items, or EOF on an early input failure.
 int fscanf(FILE *__restrict__ stream, const char *__restrict__ format, ...) {
   int rc;
   va_list ap;
@@ -509,6 +674,7 @@ int fscanf(FILE *__restrict__ stream, const char *__restrict__ format, ...) {
   return rc;
 }
 
+/// Read input from stdin as FORMAT tells. Refer to fscanf.
 int scanf(const char *__restrict__ format, ...) {
   int rc;
   va_list ap;
@@ -518,6 +684,7 @@ int scanf(const char *__restrict__ format, ...) {
   return rc;
 }
 
+/// Read input from the string S as FORMAT tells. Refer to fscanf.
 int sscanf(const char *__restrict__ s, const char *__restrict__ format, ...) {
   int rc;
   va_list ap;
@@ -527,134 +694,78 @@ int sscanf(const char *__restrict__ s, const char *__restrict__ format, ...) {
   return rc;
 }
 
+/// Read input from STREAM as FORMAT tells, with the arguments in ARG. Refer
+/// to fscanf.
 int vfscanf(FILE *__restrict__ stream, const char *__restrict__ format,
             va_list arg) {
-  /* TODO: This function should interpret format as multibyte characters.  */
-  Status status;
-  status.base = 0;
-  status.flags = 0;
-  status.n = 0;
-  status.i = 0;
-  status.s = NULL;
-  status.width = 0;
-  status.prec = EOF;
-  status.stream = stream;
-
-  va_copy(status.arg, arg);
-
-  while (*format != '\0') {
-    const char *rc;
-
-    if ((*format != '%') || ((rc = scan(format, &status)) == format)) {
-      int c;
-
-      /* No conversion specifier, match verbatim */
-      if (isspace(*format)) {
-        /* Whitespace char in format string: Skip all whitespaces */
-        /* No whitespaces in input does not result in matching error */
-        while (isspace(c = getc(stream))) {
-          ++status.i;
-        }
-
-        if (!feof(stream)) {
-          ungetc(c, stream);
-        }
-      } else {
-        /* Non-whitespace char in format string: Match verbatim */
-        if (((c = getc(stream)) != *format) || feof(stream)) {
-          /* Matching error */
-          if (!feof(stream) && !ferror(stream)) {
-            ungetc(c, stream);
-          } else if (status.n == 0) {
-            return EOF;
-          }
-
-          return status.n;
-        } else {
-          ++status.i;
-        }
-      }
-
-      ++format;
-    } else {
-      /* NULL return code indicates matching error */
-      if (rc == NULL) {
-        break;
-      }
-
-      /* Continue parsing after conversion specifier */
-      format = rc;
-    }
-  }
-
-  va_end(status.arg);
-  return status.n;
+  return scan_stream(stream, format, arg);
 }
 
+/// Read input from stdin as FORMAT tells, with the arguments in ARG. Refer
+/// to fscanf.
 int vscanf(const char *__restrict__ format, va_list arg) {
   return vfscanf(stdin, format, arg);
 }
 
+/// Read input from the string S as FORMAT tells, with the arguments in ARG.
+/// Refer to fscanf.
 int vsscanf(const char *__restrict__ s, const char *__restrict__ format,
             va_list arg) {
-  /* TODO: This function should interpret format as multibyte characters.  */
-  Status status;
-  status.base = 0;
-  status.flags = 0;
-  status.n = 0;
-  status.i = 0;
-  status.s = (char *)s;
-  status.width = 0;
-  status.prec = EOF;
-  status.stream = NULL;
-  va_copy(status.arg, arg);
+  return scan_string(s, format, arg);
+}
 
-  while (*format != '\0') {
-    const char *rc;
+/// Read wide input from STREAM as the wide FORMAT tells, with the arguments
+/// in ARG. Return the number of assigned items, or EOF on an early input
+/// failure.
+__attribute__((weak)) int vfwscanf(FILE *__restrict__ stream,
+                                   const wchar_t *__restrict__ format,
+                                   va_list arg) {
+  return scan_stream(stream, format, arg);
+}
 
-    if ((*format != '%') || ((rc = scan(format, &status)) == format)) {
-      /* No conversion specifier, match verbatim */
-      if (isspace(*format)) {
-        /* Whitespace char in format string: Skip all whitespaces */
-        /* No whitespaces in input do not result in matching error */
-        while (isspace(*status.s)) {
-          ++status.s;
-          ++status.i;
-        }
-      } else {
-        /* Non-whitespace char in format string: Match verbatim */
-        if (*status.s != *format) {
-          if (*status.s == '\0' && status.n == 0) {
-            /* Early input error */
-            return EOF;
-          }
+/// Read wide input from STREAM as the wide FORMAT tells. Refer to vfwscanf.
+__attribute__((weak)) int fwscanf(FILE *__restrict__ stream,
+                                  const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vfwscanf(stream, format, ap);
+  va_end(ap);
+  return rc;
+}
 
-          /* Matching error */
-          return status.n;
-        } else {
-          ++status.s;
-          ++status.i;
-        }
-      }
+/// Read wide input from stdin as the wide FORMAT tells, with the arguments
+/// in ARG. Refer to vfwscanf.
+__attribute__((weak)) int vwscanf(const wchar_t *__restrict__ format,
+                                  va_list arg) {
+  return vfwscanf(stdin, format, arg);
+}
 
-      ++format;
-    } else {
-      /* NULL return code indicates error */
-      if (rc == NULL) {
-        if (*status.s == '\n' && status.n == 0) {
-          status.n = EOF;
-        }
+/// Read wide input from stdin as the wide FORMAT tells. Refer to vfwscanf.
+__attribute__((weak)) int wscanf(const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vfwscanf(stdin, format, ap);
+  va_end(ap);
+  return rc;
+}
 
-        break;
-      }
+/// Read input from the wide string S as the wide FORMAT tells, with the
+/// arguments in ARG. Refer to vfwscanf.
+__attribute__((weak)) int vswscanf(const wchar_t *__restrict__ s,
+                                   const wchar_t *__restrict__ format,
+                                   va_list arg) {
+  return scan_string(s, format, arg);
+}
 
-      /* Continue parsing after conversion specifier */
-      format = rc;
-    }
-  }
-
-  va_end(status.arg);
-  return status.n;
+/// Read input from the wide string S as the wide FORMAT tells. Refer to
+/// vfwscanf.
+__attribute__((weak)) int swscanf(const wchar_t *__restrict__ s,
+                                  const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vswscanf(s, format, ap);
+  va_end(ap);
+  return rc;
 }
 
 } // extern "C"

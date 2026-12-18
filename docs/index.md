@@ -36,4 +36,5 @@ others).
 - [Tests](testing.md)
 - [Completeness](completeness.md)
 - [Math library](math.md)
+- [Wide characters](wchar.md)
 - [Licenses](license.md)

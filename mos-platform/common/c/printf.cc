@@ -6,25 +6,62 @@
 #include <stdio.h>
 
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #include "util.h"
 #include "varint.h"
 
 // Originally from the Public Domain C Library (PDCLib)
 
+using __impl::parse_uint;
+
 namespace {
 
-void put(char c, Status *status) {
+/// Write the byte C as output character number status->i. CharT is the
+/// output type: with wchar_t, C becomes the wide character with the same
+/// value. Record an output error in status->mode.
+template <typename CharT> void put(char c, Status *status) {
   if (status->i < status->n) {
-    if (status->stream)
-      putc(c, status->stream);
-    else
-      status->s[status->i] = c;
+    if (status->stream) {
+      if constexpr (sizeof(CharT) > 1) {
+        if (fputwc((unsigned char)c, status->stream) == WEOF)
+          status->mode |= STATUS_ERROR;
+      } else if (putc(c, status->stream) == EOF) {
+        status->mode |= STATUS_ERROR;
+      }
+    } else {
+      ((CharT *)status->s)[status->i] = (unsigned char)c;
+    }
   }
   ++status->i;
+}
+
+/// Write the wide character WC as the next output character. For char
+/// output, WC must have a one-byte form; if not, set errno to EILSEQ and
+/// record the error.
+template <typename CharT> void put(wchar_t wc, Status *status) {
+  if ((unsigned long)wc <= 0xFF) {
+    put<CharT>((char)wc, status);
+    return;
+  }
+  if constexpr (sizeof(CharT) == 1) {
+    errno = EILSEQ;
+    status->mode |= STATUS_ERROR;
+  } else {
+    if (status->i < status->n) {
+      if (status->stream) {
+        if (fputwc(wc, status->stream) == WEOF)
+          status->mode |= STATUS_ERROR;
+      } else {
+        ((wchar_t *)status->s)[status->i] = wc;
+      }
+    }
+    ++status->i;
+  }
 }
 
 #define E_minus (INT32_C(1) << 0)
@@ -42,32 +79,46 @@ void put(char c, Status *status) {
 #define E_exponent (INT32_C(1) << 9)
 #define E_generic (INT32_C(1) << 10)
 
-void print_string_padding(size_t prec, Status *status) {
-  if (status->width <= prec)
+/// Write spaces to fill the field width in STATUS after LEN characters.
+template <typename CharT>
+void print_string_padding(size_t len, Status *status) {
+  if (status->width <= len)
     return;
 
-  size_t padding = status->width - prec;
+  size_t padding = status->width - len;
   while (padding--)
-    put(' ', status);
+    put<CharT>(' ', status);
 }
 
-void print_string(const char *s, Status *status) {
-  size_t prec = status->prec < 0 ? SIZE_MAX : status->prec;
-  for (size_t i = 0; i < prec; ++i) {
-    if (s[i] == 0) {
-      prec = i;
-      break;
-    }
+/// Write the first LEN characters at S in the field width of STATUS. S holds
+/// char, or wchar_t if WIDE. CharT is the output type. One function serves
+/// %c, %lc, %s and %ls, to keep the code small.
+template <typename CharT>
+void print_chars(const void *s, bool wide, size_t len, Status *status) {
+  if (!(status->flags & E_minus))
+    print_string_padding<CharT>(len, status);
+
+  for (size_t i = 0; i < len; ++i) {
+    if (wide)
+      put<CharT>(((const wchar_t *)s)[i], status);
+    else
+      put<CharT>(((const char *)s)[i], status);
   }
 
-  if (!(status->flags & E_minus))
-    print_string_padding(prec, status);
-
-  for (size_t i = 0; i < prec; ++i)
-    put(s[i], status);
-
   if (status->flags & E_minus)
-    print_string_padding(prec, status);
+    print_string_padding<CharT>(len, status);
+}
+
+/// Write the string S (char, or wchar_t if WIDE) with the width and
+/// precision in STATUS. CharT is the output type.
+template <typename CharT>
+void print_string(const void *s, bool wide, Status *status) {
+  size_t prec = status->prec < 0 ? SIZE_MAX : status->prec;
+  size_t len = 0;
+  while (len < prec &&
+         (wide ? ((const wchar_t *)s)[len] : ((const char *)s)[len]))
+    ++len;
+  print_chars<CharT>(s, wide, len, status);
 }
 
 using namespace __impl;
@@ -178,6 +229,7 @@ char bcd_to_char(char bcd, bool lower) {
   return (lower ? 'a' : 'A') + (bcd - 10);
 }
 
+template <typename CharT>
 void print_bcd_int(BcdVarInt &value, bool negative, Status *status) {
   size_t prec = status->prec < 0 ? 1 : status->prec;
   if (status->flags & E_alt && status->base == 8 && prec < value.size() + 1)
@@ -212,39 +264,41 @@ void print_bcd_int(BcdVarInt &value, bool negative, Status *status) {
 
   if (!(status->flags & (E_minus | E_zero)))
     for (; padding; --padding)
-      put(' ', status);
+      put<CharT>(' ', status);
 
   if (prefix_width)
-    put(prefix[0], status);
+    put<CharT>(prefix[0], status);
   if (prefix_width == 2)
-    put(prefix[1], status);
+    put<CharT>(prefix[1], status);
 
   if (status->flags & E_zero && !(status->flags & E_minus))
     for (; padding; --padding)
-      put('0', status);
+      put<CharT>('0', status);
 
   while (prec-- > value.size())
-    put('0', status);
+    put<CharT>('0', status);
 
   if (value.size()) {
     for (char i = value.size() - 1; i != 0; i--)
-      put(bcd_to_char(value.bytes()[i], status->flags & E_lower), status);
-    put(bcd_to_char(value.bytes()[0], status->flags & E_lower), status);
+      put<CharT>(bcd_to_char(value.bytes()[i], status->flags & E_lower),
+                 status);
+    put<CharT>(bcd_to_char(value.bytes()[0], status->flags & E_lower), status);
   }
 
   if (status->flags & E_minus)
     for (; padding; --padding)
-      put(' ', status);
+      put<CharT>(' ', status);
 }
 
+template <typename CharT>
 void print_int(VarInt &value, bool negative, Status *status) {
   BcdBigInt<sizeof("18446744073709551615")> bcd(status->base);
   int_to_bcd(value, bcd);
-  print_bcd_int(bcd, negative, status);
+  print_bcd_int<CharT>(bcd, negative, status);
 }
 
 #ifdef _PRINTF_FLOAT
-void print_double(double value, Status *status) {
+template <typename CharT> void print_double(double value, Status *status) {
   size_t prec;
   if (status->prec < 0)
     prec = status->base == 16 ? 52 / 4 : 6;
@@ -275,7 +329,7 @@ void print_double(double value, Status *status) {
     if (!(status->flags & E_lower))
       for (char *s = str; *s; s++)
         *s = toupper(*s);
-    print_string(str, status);
+    print_string<CharT>(str, false, status);
     return;
   }
 
@@ -459,79 +513,84 @@ void print_double(double value, Status *status) {
 
   if (!(status->flags & (E_zero | E_minus)))
     while (padding--)
-      put(' ', status);
+      put<CharT>(' ', status);
 
   if (val_repr.repr.sign)
-    put('-', status);
+    put<CharT>('-', status);
   else if (status->flags & E_plus)
-    put('+', status);
+    put<CharT>('+', status);
   else if (status->flags & E_space)
-    put(' ', status);
+    put<CharT>(' ', status);
 
   if (status->base == 16) {
-    put('0', status);
-    put(status->flags & E_lower ? 'x' : 'X', status);
+    put<CharT>('0', status);
+    put<CharT>(status->flags & E_lower ? 'x' : 'X', status);
   }
 
   if (status->flags & E_zero)
     while (padding--)
-      put('0', status);
+      put<CharT>('0', status);
 
   // Print the whole part of the number
   if (ones_idx < bcd.size()) {
     // ones_idx may be zero.
     for (BcdVarInt::Size i = bcd.size() - 1; i > ones_idx; --i) {
-      put(bcd_to_char(bcd.bytes()[i], status), status);
+      put<CharT>(bcd_to_char(bcd.bytes()[i], status), status);
     }
-    put(bcd_to_char(bcd.bytes()[ones_idx], status), status);
+    put<CharT>(bcd_to_char(bcd.bytes()[ones_idx], status), status);
   } else {
-    put('0', status);
+    put<CharT>('0', status);
   }
 
   if (has_period)
-    put('.', status);
+    put<CharT>('.', status);
 
   // Print the fractional part of the number.
   for (int i = (int)ones_idx - 1; prec--; --i) {
     if (i >= 0 && i < bcd.size()) {
-      put(bcd_to_char(bcd.bytes()[i], status), status);
+      put<CharT>(bcd_to_char(bcd.bytes()[i], status), status);
     } else {
-      put('0', status);
+      put<CharT>('0', status);
     }
   }
 
   if (status->flags & E_exponent) {
     if (status->base == 16)
-      put(status->flags & E_lower ? 'p' : 'P', status);
+      put<CharT>(status->flags & E_lower ? 'p' : 'P', status);
     else
-      put(status->flags & E_lower ? 'e' : 'E', status);
-    put(exp_neg ? '-' : '+', status);
+      put<CharT>(status->flags & E_lower ? 'e' : 'E', status);
+    put<CharT>(exp_neg ? '-' : '+', status);
     for (char i = status->base == 16 ? 1 : 2; i > exp_bcd.size(); --i)
-      put('0', status);
+      put<CharT>('0', status);
     if (exp_bcd.size()) {
       for (char i = exp_bcd.size() - 1; i > 0; --i)
-        put('0' + exp_bcd.bytes()[i], status);
-      put('0' + exp_bcd.bytes()[0], status);
+        put<CharT>(char('0' + exp_bcd.bytes()[i]), status);
+      put<CharT>(char('0' + exp_bcd.bytes()[0]), status);
     }
   }
 
   if (status->flags & E_minus)
     while (padding--)
-      put(' ', status);
+      put<CharT>(' ', status);
 }
 
+template <typename CharT>
 void print_ldouble(long double value, Status *status) {
-  print_double(value, status);
+  print_double<CharT>(value, status);
 }
 
 #endif
 
-const char *print(const char *spec, Status *status) {
-  const char *orig_spec = spec;
+/// Write the conversion specification at SPEC, which starts with '%'.
+/// Return the position after it, or SPEC if it is not valid. CharT is char
+/// for the printf family and wchar_t for the wprintf family.
+template <typename CharT>
+const CharT *print(const CharT *spec, Status *status) {
+  const CharT *orig_spec = spec;
 
   if (*(++spec) == '%') {
     /* %% -> print single '%' */
-    put(*spec, status);
+    put<CharT>((char)'%', status);
     return ++spec;
   }
 
@@ -598,7 +657,7 @@ flags_done:;
     // If a width is given, simple_strtoui() will return its value. If not
     // given, simple_strtoui() will return zero. In both cases, endptr will
     // point to the rest of the conversion specifier - just what we need.
-    status->width = __simple_strtoui(spec, (char **)&spec);
+    status->width = parse_uint(&spec);
   }
 
   /* Optional precision */
@@ -611,15 +670,8 @@ flags_done:;
       status->prec = va_arg(status->arg, int);
       ++spec;
     } else {
-      char *endptr;
-      status->prec = __simple_strtoui(spec, &endptr);
-
-      if (spec == endptr) {
-        /* Decimal point but no number - equals zero */
-        status->prec = 0;
-      }
-
-      spec = endptr;
+      /* Decimal point but no number - equals zero */
+      status->prec = parse_uint(&spec);
     }
 
     /* Having a precision cancels out any zero flag. */
@@ -757,18 +809,21 @@ flags_done:;
     break;
 #endif // _PRINTF_FLOAT
 
-  case 'c': {
-    /* TODO: wide chars. */
-    char c_str[2];
-    c_str[0] = (char)va_arg(status->arg, int);
-    c_str[1] = '\0';
-    print_string(c_str, status);
+  case 'c':
+    /* %lc takes a wint_t; %c takes an int and writes it as a byte. */
+    if (dst_size == sizeof(long)) {
+      wchar_t c = (wchar_t)va_arg(status->arg, wint_t);
+      print_chars<CharT>(&c, true, 1, status);
+    } else {
+      char c = (char)va_arg(status->arg, int);
+      print_chars<CharT>(&c, false, 1, status);
+    }
     return ++spec;
-  }
 
   case 's':
-    /* TODO: wide chars. */
-    print_string(va_arg(status->arg, char *), status);
+    /* %ls takes a wide string; %s takes a multibyte string. */
+    print_string<CharT>(va_arg(status->arg, void *), dst_size == sizeof(long),
+                        status);
     return ++spec;
 
   case 'p':
@@ -795,10 +850,10 @@ flags_done:;
       /* Floating Point conversions */
       if (status->flags & E_ldouble) {
         long double value = va_arg(status->arg, long double);
-        print_ldouble(value, status);
+        print_ldouble<CharT>(value, status);
       } else {
         double value = va_arg(status->arg, double);
-        print_double(value, status);
+        print_double<CharT>(value, status);
       }
     } else
 #endif // _PRINTF_FLOAT
@@ -812,30 +867,88 @@ flags_done:;
       bool negative = !(status->flags & E_unsigned) && value.negative();
       if (negative)
         value.negate();
-      print_int(value, negative, status);
+      print_int<CharT>(value, negative, status);
     }
 
 #if 0
     if (status->flags & E_minus) {
       /* Left-aligned filling */
       while (status->current < status->width) {
-        put(' ', status);
+        put<CharT>(' ', status);
         ++(status->current);
       }
     }
 #endif
 
     if (status->i >= status->n && status->n > 0)
-      status->s[status->n - 1] = '\0';
+      ((CharT *)status->s)[status->n - 1] = 0;
   }
 
   return ++spec;
+}
+
+/// Write FORMAT and its arguments as STATUS tells. Return the number of
+/// characters, or a negative value on an error. CharT is char for the printf
+/// family and wchar_t for the wprintf family.
+template <typename CharT> int format_to(const CharT *format, Status *status) {
+  while (*format != 0) {
+    const CharT *rc;
+
+    if ((*format != '%') || ((rc = print(format, status)) == format)) {
+      /* No conversion specifier, print verbatim */
+      put<CharT>(*format++, status);
+    } else {
+      /* Continue parsing after conversion specifier */
+      format = rc;
+    }
+  }
+
+  va_end(status->arg);
+  if (status->mode & STATUS_ERROR)
+    return EOF;
+  return status->i;
+}
+
+/// Write FORMAT and its arguments to STREAM. A wide FORMAT gives wide
+/// output.
+template <typename CharT>
+int format_to_stream(FILE *stream, const CharT *format, va_list arg) {
+  Status status;
+  status.n = SIZE_MAX;
+  status.i = 0;
+  status.s = NULL;
+  status.stream = stream;
+  status.mode = sizeof(CharT) > 1 ? STATUS_WIDE : 0;
+  va_copy(status.arg, arg);
+  return format_to(format, &status);
+}
+
+/// Write FORMAT and its arguments to the buffer S of N characters, and add a
+/// null character: after the result, or at the end of S if the result does
+/// not fit.
+template <typename CharT>
+int format_to_buffer(CharT *s, size_t n, const CharT *format, va_list arg) {
+  Status status;
+  status.n = n;
+  status.i = 0;
+  status.s = (char *)s;
+  status.stream = NULL;
+  status.mode = sizeof(CharT) > 1 ? STATUS_WIDE : 0;
+  va_copy(status.arg, arg);
+  int rc = format_to(format, &status);
+  if (status.i < n)
+    s[status.i] = 0;
+  else if (n)
+    s[n - 1] = 0;
+  return rc;
 }
 
 } // namespace
 
 extern "C" {
 
+/// Write FORMAT and its arguments to STREAM. Return the number of bytes, or
+/// a negative value on an error.
 __attribute__((weak)) int fprintf(FILE *__restrict__ stream,
                                   const char *__restrict__ format, ...) {
   int rc;
@@ -846,6 +959,7 @@ __attribute__((weak)) int fprintf(FILE *__restrict__ stream,
   return rc;
 }
 
+/// Write FORMAT and its arguments to stdout. Refer to fprintf.
 __attribute__((weak)) int printf(const char *__restrict__ format, ...) {
   int rc;
   va_list ap;
@@ -855,6 +969,8 @@ __attribute__((weak)) int printf(const char *__restrict__ format, ...) {
   return rc;
 }
 
+/// Write FORMAT and its arguments to the buffer S of N bytes. Return the
+/// number of bytes that the full result has.
 __attribute__((weak)) int snprintf(char *__restrict__ s, size_t n,
                                    const char *__restrict__ format, ...) {
   int rc;
@@ -865,6 +981,7 @@ __attribute__((weak)) int snprintf(char *__restrict__ s, size_t n,
   return rc;
 }
 
+/// Write FORMAT and its arguments to the buffer S. Refer to snprintf.
 __attribute__((weak)) int sprintf(char *__restrict__ s,
                                   const char *__restrict__ format, ...) {
   int rc;
@@ -875,80 +992,93 @@ __attribute__((weak)) int sprintf(char *__restrict__ s,
   return rc;
 }
 
+/// Write FORMAT and the arguments in ARG to STREAM. Refer to fprintf.
 __attribute__((weak)) int vfprintf(FILE *__restrict__ stream,
                                    const char *__restrict__ format,
                                    va_list arg) {
-  /* TODO: This function should interpret format as multibyte characters.  */
-  Status status;
-  status.n = SIZE_MAX;
-  status.i = 0;
-  status.s = NULL;
-  status.stream = stream;
-
-  va_copy(status.arg, arg);
-
-  while (*format != '\0') {
-    const char *rc;
-
-    if ((*format != '%') || ((rc = print(format, &status)) == format)) {
-      /* No conversion specifier, print verbatim */
-      if (putc(*format++, stream) == EOF)
-        return EOF;
-      status.i++;
-    } else {
-      /* Continue parsing after conversion specifier */
-      format = rc;
-    }
-  }
-
-  va_end(status.arg);
-  return status.i;
+  return format_to_stream(stream, format, arg);
 }
 
+/// Write FORMAT and the arguments in ARG to stdout. Refer to fprintf.
 __attribute__((weak)) int vprintf(const char *__restrict__ format,
                                   va_list arg) {
   return vfprintf(stdout, format, arg);
 }
 
+/// Write FORMAT and the arguments in ARG to the buffer S of N bytes. Refer
+/// to snprintf.
 __attribute__((weak)) int vsnprintf(char *__restrict__ s, size_t n,
                                     const char *__restrict__ format,
                                     va_list arg) {
-  /* TODO: This function should interpret format as multibyte characters.  */
-  Status status;
-  status.n = n;
-  status.i = 0;
-  status.s = s;
-  status.stream = NULL;
-
-  va_copy(status.arg, arg);
-
-  while (*format != '\0') {
-    const char *rc;
-
-    if ((*format != '%') || ((rc = print(format, &status)) == format)) {
-      /* No conversion specifier, print verbatim */
-      if (status.i < n)
-        s[status.i] = *format;
-
-      status.i++;
-      format++;
-    } else {
-      /* Continue parsing after conversion specifier */
-      format = rc;
-    }
-  }
-
-  if (status.i < n) {
-    s[status.i] = '\0';
-  }
-
-  va_end(status.arg);
-  return status.i;
+  return format_to_buffer(s, n, format, arg);
 }
 
+/// Write FORMAT and the arguments in ARG to the buffer S. Refer to snprintf.
 __attribute__((weak)) int
 vsprintf(char *__restrict__ s, const char *__restrict__ format, va_list arg) {
   return vsnprintf(s, SIZE_MAX, format, arg);
+}
+
+/// Write the wide FORMAT and the arguments in ARG to STREAM as wide
+/// characters. Return the number of wide characters, or a negative value on
+/// an error.
+__attribute__((weak)) int vfwprintf(FILE *__restrict__ stream,
+                                    const wchar_t *__restrict__ format,
+                                    va_list arg) {
+  return format_to_stream(stream, format, arg);
+}
+
+/// Write the wide FORMAT and its arguments to STREAM. Refer to vfwprintf.
+__attribute__((weak)) int fwprintf(FILE *__restrict__ stream,
+                                   const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vfwprintf(stream, format, ap);
+  va_end(ap);
+  return rc;
+}
+
+/// Write the wide FORMAT and the arguments in ARG to stdout. Refer to
+/// vfwprintf.
+__attribute__((weak)) int vwprintf(const wchar_t *__restrict__ format,
+                                   va_list arg) {
+  return vfwprintf(stdout, format, arg);
+}
+
+/// Write the wide FORMAT and its arguments to stdout. Refer to vfwprintf.
+__attribute__((weak)) int wprintf(const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vfwprintf(stdout, format, ap);
+  va_end(ap);
+  return rc;
+}
+
+/// Write the wide FORMAT and the arguments in ARG to the buffer S of N wide
+/// characters, with a null character. Return the number of wide characters
+/// without the null character, or a negative value if the result does not
+/// fit or an error occurs.
+__attribute__((weak)) int vswprintf(wchar_t *__restrict__ s, size_t n,
+                                    const wchar_t *__restrict__ format,
+                                    va_list arg) {
+  int rc = format_to_buffer(s, n, format, arg);
+  if (rc >= 0 && (size_t)rc >= n) {
+    if (n)
+      s[n - 1] = 0;
+    return -1;
+  }
+  return rc;
+}
+
+/// Write the wide FORMAT and its arguments to the buffer S of N wide
+/// characters. Refer to vswprintf.
+__attribute__((weak)) int swprintf(wchar_t *__restrict__ s, size_t n,
+                                   const wchar_t *__restrict__ format, ...) {
+  va_list ap;
+  va_start(ap, format);
+  int rc = vswprintf(s, n, format, ap);
+  va_end(ap);
+  return rc;
 }
 
 } // extern "C"

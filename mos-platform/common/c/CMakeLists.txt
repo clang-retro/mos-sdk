@@ -108,6 +108,7 @@ add_platform_library(common-c
   char-conv.c
   printf.cc
   stdio-minimal.c
+  wstdio.c
   stdio-full.c
   remove.s
   rename.s
@@ -133,6 +134,10 @@ add_platform_library(common-c
   mem.c
   strerror.c
   string.c
+
+  # wchar.h, wctype.h, uchar.h
+  wchar.c
+  wctype.c
 
   # exception
   exception.cc

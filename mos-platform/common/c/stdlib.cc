@@ -12,6 +12,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <wchar.h>
 
 #include "util.h"
 #include "varint.h"
@@ -74,13 +75,18 @@ __attribute__((weak)) long long atoll(const char *nptr) {
 
 namespace {
 
-bool is_hex_digit(char c) {
-  return isdigit(c) || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F';
+/// Return true if C is a hexadecimal digit.
+template <typename CharT> bool is_hex_digit(CharT c) {
+  return isxdigit(to_ascii(c));
 }
 
-const char *strtox_prelim(const char *p, char *sign, char *base) {
+/// Skip the white space, the sign and the base prefix of the number at P.
+/// Store the sign in *SIGN and the base in *BASE, and return the position of
+/// the first digit. CharT is char or wchar_t.
+template <typename CharT>
+const CharT *strtox_prelim(const CharT *p, char *sign, char *base) {
   /* skipping leading whitespace */
-  while (isspace(*p))
+  while (isspace(to_ascii(*p)))
     ++p;
 
   /* determining / skipping sign */
@@ -121,11 +127,14 @@ const char *strtox_prelim(const char *p, char *sign, char *base) {
   return p;
 }
 
-bool strtox_main(const char **p, char base, bool is_signed, bool negative,
+/// Convert the digits at *P in BASE to RC, and move *P past them. Return true
+/// if the value overflows; RC then holds the limit of its type.
+template <typename CharT>
+bool strtox_main(const CharT **p, char base, bool is_signed, bool negative,
                  VarInt &rc) {
   rc.zero();
 
-  signed char digit = __parse_digit(**p, base);
+  signed char digit = __parse_digit(to_ascii(**p), base);
   if (digit < 0) {
     *p = NULL;
     return false;
@@ -146,14 +155,14 @@ bool strtox_main(const char **p, char base, bool is_signed, bool negative,
       }
     }
     ++(*p);
-  } while ((digit = __parse_digit(**p, base)) >= 0);
+  } while ((digit = __parse_digit(to_ascii(**p), base)) >= 0);
 
   return false;
 
 overflow:
   errno = ERANGE;
 
-  while (__parse_digit(**p, base) != -1)
+  while (__parse_digit(to_ascii(**p), base) != -1)
     ++(*p);
 
   if (is_signed) {
@@ -167,7 +176,10 @@ overflow:
   return true;
 }
 
-void strtox(const char *__restrict__ nptr, char **__restrict endptr, int base,
+/// Convert the initial part of NPTR to RC, as strtol does. CharT is char for
+/// the strto* functions and wchar_t for the wcsto* functions.
+template <typename CharT>
+void strtox(const CharT *__restrict__ nptr, CharT **__restrict endptr, int base,
             bool is_signed, VarInt &rc) {
   if (base && (base < 2 || base > 36)) {
     rc.zero();
@@ -176,7 +188,7 @@ void strtox(const char *__restrict__ nptr, char **__restrict endptr, int base,
 
   char sign = '+';
   char cbase = base;
-  const char *p = strtox_prelim(nptr, &sign, &cbase);
+  const CharT *p = strtox_prelim(nptr, &sign, &cbase);
   if (!cbase) {
     rc.zero();
     return;
@@ -185,7 +197,7 @@ void strtox(const char *__restrict__ nptr, char **__restrict endptr, int base,
   bool is_error = strtox_main(&p, cbase, is_signed, sign == '-', rc);
 
   if (endptr != NULL)
-    *endptr = (p != NULL) ? (char *)p : (char *)nptr;
+    *endptr = (p != NULL) ? (CharT *)p : (CharT *)nptr;
 
   if (sign == '-' && !is_error)
     rc.negate();
@@ -248,6 +260,44 @@ __attribute__((weak)) int _strtoi(const char *__restrict__ nptr,
 __attribute__((weak)) unsigned int
 _strtoui(const char *__restrict__ nptr, char **__restrict__ endptr, int base) {
   BigInt<sizeof(unsigned int)> rc;
+  strtox(nptr, endptr, base, /*is_signed=*/false, rc);
+  return rc;
+}
+
+/// Convert the initial part of the wide string NPTR to long. Refer to strtol.
+__attribute__((weak)) long wcstol(const wchar_t *__restrict__ nptr,
+                                  wchar_t **__restrict endptr, int base) {
+  BigInt<sizeof(long)> rc;
+  strtox(nptr, endptr, base, /*is_signed=*/true, rc);
+  return rc;
+}
+
+/// Convert the initial part of the wide string NPTR to long long. Refer to
+/// strtoll.
+__attribute__((weak)) long long wcstoll(const wchar_t *__restrict__ nptr,
+                                        wchar_t **__restrict__ endptr,
+                                        int base) {
+  BigInt<sizeof(long long)> rc;
+  strtox(nptr, endptr, base, /*is_signed=*/true, rc);
+  return rc;
+}
+
+/// Convert the initial part of the wide string NPTR to unsigned long. Refer
+/// to strtoul.
+__attribute__((weak)) unsigned long wcstoul(const wchar_t *__restrict__ nptr,
+                                            wchar_t **__restrict__ endptr,
+                                            int base) {
+  BigInt<sizeof(unsigned long)> rc;
+  strtox(nptr, endptr, base, /*is_signed=*/false, rc);
+  return rc;
+}
+
+/// Convert the initial part of the wide string NPTR to unsigned long long.
+/// Refer to strtoull.
+__attribute__((weak)) unsigned long long
+wcstoull(const wchar_t *__restrict__ nptr, wchar_t **__restrict__ endptr,
+         int base) {
+  BigInt<sizeof(unsigned long long)> rc;
   strtox(nptr, endptr, base, /*is_signed=*/false, rc);
   return rc;
 }
