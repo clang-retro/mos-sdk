@@ -9,7 +9,8 @@ MOS backend of clang comes from [llvm-mos](https://llvm-mos.org). The SDK
 is the [llvm-mos SDK](https://github.com/llvm-mos/llvm-mos-sdk) with the
 build script, tests and CI of clang-retro. It supports more than 30
 platforms, for example the Apple II, the Atari 8-bit computers, the
-Commodore 64 and the NES.
+Commodore 64 and the NES. It has the C++26 standard library (libc++),
+without exceptions.
 
 Completeness: 100% ([details](docs/completeness.md))
 
@@ -17,6 +18,7 @@ Completeness: 100% ([details](docs/completeness.md))
 
     PREFIX=/path/to/toolchain LLVM_SRC=/path/to/clang-retro/llvm ./build-sdk.sh
     mos-c64-clang -Os hello.c -o hello.prg
+    mos-sim-clang++ -std=c++2c -Os hello.cc -o hello && mos-sim hello
 
 ## Documentation
 

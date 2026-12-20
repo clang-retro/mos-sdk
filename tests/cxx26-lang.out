@@ -1,0 +1,10 @@
+last 7 modern 2
+bound 3 4
+saturate 255 -32768 127
+saturate_cast 0
+digit 7
+error: not a digit
+expected transform 8
+optional 15 9
+variant text
+variant index 0 holds int true

@@ -1,0 +1,15 @@
+odd squares [1, 9, 25, 49, 81, 121]
+reversed 121, 81, 49, 25, 9, 1
+fold 286
+take 3 [121, 81, 49]
+stride [0, 3, 6, 9]
+concat [1, 2, 3, 4]
+indices [0, 1, 2, 3]
+0 apple
+1 kiwi
+2 plum
+apple has 5 letters
+kiwi has 4 letters
+plum has 4 letters
+apple < kiwi: true
+kiwi < plum: true

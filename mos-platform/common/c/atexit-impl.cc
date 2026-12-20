@@ -1,6 +1,7 @@
 #include "atexit-impl.h"
 
 #include <new>
+#include <stdlib.h>
 
 using namespace __impl;
 
@@ -12,11 +13,14 @@ bool RegistrationList::push_front(const ExitFunctionStorage &new_exit) {
     return true;
   }
 
-  const auto next_block = new (std::nothrow) FnNode{m_list};
-  if (!next_block) {
+  // malloc, not operator new: C programs, which have no C++ runtime, also
+  // register exit functions.
+  void *const storage = malloc(sizeof(FnNode));
+  if (!storage) {
     // not enough memory to allocate another exit function
     return false;
   }
+  const auto next_block = new (storage) FnNode{m_list};
 
   // link new block to front of list.
   next_block->push_front(new_exit);

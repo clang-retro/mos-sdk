@@ -75,8 +75,18 @@ __attribute__((weak)) time_t time(time_t *timer) {
   return (time_t)-1;
 }
 
-/// Store the calendar time of BASE in *TS. Return BASE, or 0.
+/// Store the time of BASE in *TS. Return BASE, or 0 if the platform has no
+/// such clock. TIME_UTC uses time(). TIME_MONOTONIC uses clock().
 __attribute__((weak)) int timespec_get(struct timespec *ts, int base) {
+  if (base == TIME_MONOTONIC) {
+    const clock_t c = clock();
+    if (c == (clock_t)-1)
+      return 0;
+    ts->tv_sec = c / CLOCKS_PER_SEC;
+    ts->tv_nsec =
+        (long)((long long)(c % CLOCKS_PER_SEC) * 1000000000 / CLOCKS_PER_SEC);
+    return base;
+  }
   const time_t t = time(NULL);
   if (base != TIME_UTC || t == (time_t)-1)
     return 0;

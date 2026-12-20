@@ -3,11 +3,25 @@
 [`tests/run-tests.sh`](../tests/run-tests.sh) builds the programs in `tests/`
 (integer arithmetic at every width, calls and the ABI, the C library,
 software floating point, `<math.h>`, `strtod`, `<time.h>`, `<locale.h>`,
-the wide character functions, C++) with `mos-sim-clang` at `-Os`, `-O0` and
-`-O2`, runs them in `mos-sim` and compares their output with the `.out`
-files, which come from the same programs compiled for the host:
+the wide character functions, C++, and C++26 with libc++) with
+`mos-sim-clang` at `-Os`, `-O0` and `-O2`, runs them in `mos-sim` and
+compares their output with the `.out` files, which come from the same
+programs compiled for the host:
 
     PREFIX=/path/to/toolchain tests/run-tests.sh
+
+A test can give more compiler flags in a `// flags:` line, and the only
+optimization levels it runs at in a `// levels:` line, in place of
+`OPTS`. The C++26 tests
+(`tests/cxx26-*.cc`) use `-std=c++2c` and run at `-Os` only (the
+floating-point `std::format` test at `-Oz`): at `-O0` and `-O2` they do not
+fit in 64 KiB. Refer to [cxx.md](cxx.md).
+
+`mos-sim` gives the time of the host to the program. A write to `$FFF4`
+latches the time in seconds since 1970 (8 bytes). Each read of `$FFF4`
+then gives the next byte, the low byte first. The `time` function of the
+`sim` platform uses this register. Thus `system_clock` gives the real
+time in the tests.
 
 The math tests (`tests/math-*.c`) are small programs, because each must
 fit in 64 KiB. [`tools/math-check.py`](../tools/math-check.py) is a longer

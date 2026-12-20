@@ -1,7 +1,8 @@
 # For every pull request and push: check the scripts, and when
 # clang-retro/llvm's llvm-prebuilt release has the MOS target, build the SDK
 # (compiler-rt's builtins from the same LLVM commit, then every platform's
-# libraries and examples), run the tests in mos-sim at -Os, -O0 and -O2, and
+# libraries, libc++ from the same LLVM commit, and the examples), run the
+# tests in mos-sim at -Os, -O0 and -O2 (the C++26 tests at -Os only), and
 # run the GCC C torture execute tests at -Os against their expected failures.
 name: Check
 
@@ -55,15 +56,24 @@ jobs:
           else
             echo "::warning::$asset has no MOS target yet; skipping the build and the tests"
           fi
-      - name: Get compiler-rt
+      - name: Get compiler-rt and libc++
         if: env.HAVE_MOS == '1'
         uses: actions/checkout@v7
         with:
           repository: clang-retro/llvm
           ref: ${{ env.LLVM_SHA }}
           path: llvm
+          # libc++ uses some headers of LLVM's libc (libc/shared and what
+          # they include) for from_chars.
           sparse-checkout: |
             compiler-rt
+            runtimes
+            libcxx
+            libcxxabi
+            libc/shared
+            libc/src/__support
+            libc/hdr
+            libc/include
             llvm/cmake
             cmake
           persist-credentials: false

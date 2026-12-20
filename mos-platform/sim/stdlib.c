@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <time.h>
 
 #include "sim-io.h"
 
@@ -34,3 +35,16 @@ long clock(void) {
 }
 
 void reset_clock() { sim_reg_iface->clock[0] = 0; }
+
+/// Return the host time in seconds since 1970 (UTC), and store it in *TIMER.
+time_t time(time_t *timer) {
+  // A write latches the host time. Each read returns its next byte, low byte
+  // first.
+  sim_reg_iface->time = 0;
+  time_t t;
+  for (unsigned i = 0; i < sizeof(t); ++i)
+    ((char *)&t)[i] = sim_reg_iface->time;
+  if (timer)
+    *timer = t;
+  return t;
+}

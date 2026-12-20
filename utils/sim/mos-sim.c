@@ -31,6 +31,8 @@ static const char usage[] =
     " Addr | Len | Description\n"
     "$FFF0 |  4  | Read: CPU clock cycles from program start.\n"
     "      |     | Write: Reset counter.\n"
+    "$FFF4 |  1  | Write: Latch the host time (seconds since 1970, UTC).\n"
+    "      |     | Read: Next byte of the latched time, low byte first.\n"
     "$FFF5 |  1  | Read: Character from standard input.\n"
     "$FFF6 |  1  | Read: 1 if last $FFF5 read was EOF.\n"
     "$FFF7 |  1  | Write: Aborts.\n"
@@ -59,11 +61,19 @@ bool input_eof = false;
 
 uint64_t clockTicksAtAddress[65536];
 
+// The host time that the last write to $FFF4 latched, and the index of the
+// next byte that a read of $FFF4 returns.
+uint64_t latched_time = 0;
+unsigned latched_time_byte = 0;
+
 void finish(void);
 
 uint8_t read6502(uint16_t address) {
   if (address == 0xfff0) {
     *((uint32_t *)(memory + address)) = clockticks6502 - clock_start;
+  } else if (address == 0xfff4) {
+    const unsigned byte = latched_time_byte++ % 8;
+    return (uint8_t)(latched_time >> (byte * 8));
   } else if (address == 0xfff5) {
     const int c = getchar();
     input_eof = (c == EOF);
@@ -95,6 +105,10 @@ void write6502(uint16_t address, uint8_t value) {
     break;
   case 0xFFF0:
     clock_start = clockticks6502;
+    break;
+  case 0xFFF4:
+    latched_time = (uint64_t)time(NULL);
+    latched_time_byte = 0;
     break;
   case 0xFFF7:
     if (shouldProfile)
