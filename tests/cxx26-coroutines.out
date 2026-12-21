@@ -1,0 +1,5 @@
+fibonacci: 0 1 1 2 3 5 8 13 21 34 55 89 144 233 377
+letters: 6 5 0 2
+sum of squares 1..20: 2870
+chain of 200 tasks: 200
+arena: value 45 done true allocations 1

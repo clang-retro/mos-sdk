@@ -3,7 +3,7 @@
 # into the toolchain: compiler-rt's builtins for mos-unknown-unknown, then
 # the llvm-mos SDK (the C library, startup code and linker scripts for every
 # platform, their mos-PLATFORM-clang drivers and .cfg files, and the mos-sim
-# 6502 simulator).
+# 6502 simulator), and libc++ and libc++abi.
 #
 #   PREFIX=... LLVM_SRC=... ./build-sdk.sh
 #
@@ -12,7 +12,8 @@
 #             installed there, because clang looks for a mos-PLATFORM.cfg
 #             next to itself, and the builtins go to clang's resource
 #             directory.
-#   LLVM_SRC  clang-retro/llvm checkout (compiler-rt)
+#   LLVM_SRC  clang-retro/llvm checkout (compiler-rt, and runtimes, libcxx and
+#             libcxxabi for libc++)
 #   WORK      build directory (default: ./build-mos)
 #   EXAMPLES  ON to build every platform's examples too (default: OFF)
 #
@@ -65,12 +66,13 @@ cmake -G Ninja -S "$LLVM_SRC/compiler-rt" -B "$WORK/builtins" \
 ninja -C "$WORK/builtins" install
 
 # The SDK. It builds its host utilities (mos-sim among them) with the host
-# compiler, then itself with mos-clang.
+# compiler, then itself with mos-clang, then libc++ from LLVM_SRC.
 rm -rf "$WORK/sdk"
 cmake -G Ninja -S "$src" -B "$WORK/sdk" \
   -DCMAKE_C_COMPILER="${CC:-cc}" -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DLLVM_MOS="$PREFIX" \
   -DLLVM_MOS_BOOTSTRAP_COMPILER=OFF \
+  -DLLVM_MOS_LIBCXX_SOURCE="$LLVM_SRC" \
   -DLLVM_MOS_BUILD_EXAMPLES="${EXAMPLES:-OFF}"
 ninja -C "$WORK/sdk" install

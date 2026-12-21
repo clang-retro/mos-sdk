@@ -1,0 +1,8 @@
+counts a=3 b=1 c=1
+1a 2b 3c 
+mdspan 2x3 [1,2]=6
+span 6 first 1 last 6
+function_ref 144
+bitset 101001100001 count 5 true
+accumulate 15 gcd 12 lcm 12
+map first one contains 3: false

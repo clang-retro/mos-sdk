@@ -173,7 +173,7 @@ function(_add_platform_examples target)
       -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/llvm-mos-toolchain.cmake
     BUILD_ALWAYS On
     EXCLUDE_FROM_ALL ${exclude_from_all}
-    DEPENDS mos-platform)
+    DEPENDS mos-platform mos-libcxx)
 endfunction()
 
 # Merge the library of the same name (sans the platform prefix) in the parent

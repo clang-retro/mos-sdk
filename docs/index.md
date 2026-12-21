@@ -8,8 +8,9 @@ adds a build script, tests and CI.
 
 It has, for each platform:
 
-- the C library, startup code and linker scripts, and C++ without
-  exceptions or RTTI;
+- the C library, startup code and linker scripts;
+- the C++ standard library (libc++ and libc++abi, C++26, without
+  exceptions, threads and streams); refer to [cxx.md](cxx.md);
 - a `mos-PLATFORM-clang` driver (and `clang++`, `clang-cpp`) with the
   platform's `.cfg` file;
 - examples (in `examples/`).
@@ -35,6 +36,7 @@ others).
 - [Building the SDK](building.md)
 - [Tests](testing.md)
 - [Completeness](completeness.md)
+- [C++ and libc++](cxx.md) and [details](cxx-details.md)
 - [Math library](math.md)
 - [Wide characters](wchar.md)
 - [Licenses](license.md)

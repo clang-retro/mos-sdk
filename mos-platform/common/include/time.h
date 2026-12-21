@@ -18,6 +18,9 @@ extern "C" {
 #endif
 
 #define TIME_UTC 1
+// The timespec_get base for a clock that only goes forward (C23). It counts
+// from an unspecified start, in the units of clock().
+#define TIME_MONOTONIC 2
 
 typedef long long time_t;
 typedef long clock_t;

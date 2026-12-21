@@ -5,7 +5,7 @@
 
 struct _sim_reg {
   uint8_t clock[4];  // 0
-  uint8_t unclaimed; // 4
+  uint8_t time;      // 4: write latches host time, read returns next byte
   char getchar;      // 5
   char input_eof;    // 6
   uint8_t abort;     // 7

@@ -28,6 +28,11 @@ else()
     USES_TERMINAL_INSTALL On
     BUILD_ALWAYS On)
   ExternalProject_Get_Property(mos-platform INSTALL_DIR)
+
+  # libc++ and libc++abi go into the same tree, before it is installed.
+  include(libcxx)
+  mos_add_libcxx(${INSTALL_DIR})
+
   install(DIRECTORY ${INSTALL_DIR}/ DESTINATION .)
 
   # Clean the build directories with the host project.

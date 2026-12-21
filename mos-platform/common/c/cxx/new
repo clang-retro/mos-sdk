@@ -1,0 +1,11 @@
+// The placement form of operator new, for the C++ sources of the C library.
+// Programs use the <new> of libc++.
+#ifndef __NEW_H__
+#define __NEW_H__
+
+#include <cstddef>
+
+/// Returns ptr: constructs an object in storage that the caller gives.
+inline void *operator new(std::size_t, void *ptr) noexcept { return ptr; }
+
+#endif // __NEW_H__
