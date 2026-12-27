@@ -26,7 +26,7 @@ function are in [math-results.md](math-results.md).
 
 `math/fdlibm.h` gives the fdlibm sources the macros that they need. The
 fdlibm files are the same as in picolibc, except `sf_tgamma.c`, which
-calculates in `double` (see [Accuracy](#accuracy)). `float-bits.h` has the bit access, the
+calculates in `double` (refer to [Accuracy](#accuracy)). `float-bits.h` has the bit access, the
 128-bit integers and the rounding that `math.cc` and `strtod.cc` share.
 
 ## Accuracy
