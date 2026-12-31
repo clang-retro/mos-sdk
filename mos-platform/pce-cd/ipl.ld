@@ -5,3 +5,4 @@ INCLUDE cd-memory.ld
 REGION_ALIAS("c_writeable", ram_bank128)
 
 INCLUDE cd-sections.ld
+INCLUDE cd-boot.ld

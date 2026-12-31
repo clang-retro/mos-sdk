@@ -23,6 +23,7 @@ Completeness: 100% ([how we measure it](docs/completeness.md))
 - [All documentation](docs/index.md)
 - [Using the SDK](docs/using.md)
 - [C++](docs/cxx.md)
+- [PC Engine CD](docs/pce-cd.md)
 - [The platforms (llvm-mos SDK README)](README.llvm-mos-sdk.md)
 
 ## License

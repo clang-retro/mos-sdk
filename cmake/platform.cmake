@@ -155,6 +155,17 @@ function(_add_platform_examples target)
   ExternalProject_Get_Property(mos-platform INSTALL_DIR)
   set(config_flag "--config ${INSTALL_DIR}/bin/mos-${PLATFORM}.cfg")
 
+  # clang runs post-link tools such as pce-mkcd from PATH if they are not next
+  # to clang. Find them in the build directory of the utilities.
+  set(build_command)
+  set(tool_depends)
+  if(TARGET pce-mkcd AND NOT CMAKE_HOST_WIN32)
+    set(build_command BUILD_COMMAND ${CMAKE_COMMAND} -E env
+      "PATH=${CMAKE_BINARY_DIR}/utils/bin:$ENV{PATH}"
+      ${CMAKE_COMMAND} --build <BINARY_DIR>)
+    set(tool_depends pce-mkcd elftocpm65)
+  endif()
+
   ExternalProject_Add(${target}
     SOURCE_DIR   ${CMAKE_SOURCE_DIR}/examples
     INSTALL_DIR  ${CMAKE_BINARY_DIR}/examples/${PLATFORM}
@@ -171,9 +182,10 @@ function(_add_platform_examples target)
       -DCMAKE_C_FLAGS=${config_flag}
       -DCMAKE_CXX_FLAGS=${config_flag}
       -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/llvm-mos-toolchain.cmake
+    ${build_command}
     BUILD_ALWAYS On
     EXCLUDE_FROM_ALL ${exclude_from_all}
-    DEPENDS mos-platform mos-libcxx)
+    DEPENDS mos-platform mos-libcxx ${tool_depends})
 endfunction()
 
 # Merge the library of the same name (sans the platform prefix) in the parent

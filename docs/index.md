@@ -35,6 +35,7 @@ others).
 - [Using the SDK](using.md)
 - [Building the SDK](building.md)
 - [Tests](testing.md)
+- [PC Engine CD](pce-cd.md)
 - [Completeness](completeness.md)
 - [C++ and libc++](cxx.md) and [details](cxx-details.md)
 - [Math library](math.md)

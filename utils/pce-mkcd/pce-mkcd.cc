@@ -38,27 +38,38 @@
 #define P_ARG_ISO_OFFSET 128
 #define P_ARG_ISO_NO_PAD_END 129
 #define P_ARG_IPL 130
+#define P_ARG_CUE 131
+#define P_ARG_TITLE 132
+#define P_ARG_AUDIO 133
 
 static struct parg_option long_options[] = {
+    {"audio", PARG_REQARG, 0, P_ARG_AUDIO},
+    {"cue", PARG_REQARG, 0, P_ARG_CUE},
     {"help", PARG_NOARG, 0, P_ARG_HELP},
     {"ipl", PARG_REQARG, 0, P_ARG_IPL},
     {"iso-no-pad-end", PARG_NOARG, 0, P_ARG_ISO_NO_PAD_END},
     {"iso-offset", PARG_REQARG, 0, P_ARG_ISO_OFFSET},
     {"quiet", PARG_NOARG, 0, P_ARG_QUIET},
+    {"title", PARG_REQARG, 0, P_ARG_TITLE},
     {"verbose", PARG_NOARG, 0, P_ARG_VERBOSE},
     {0, 0, 0, 0}};
 static const char *short_options = "hqv";
 
 static const char *long_option_descriptions[] = {
+    "Add a CD audio track from a .wav file (44.1 kHz, 16-bit, stereo) or a "
+    "raw .bin file. Give it again for more tracks. Needs --cue.",
+    "Also write a .cue sheet for the ISO image to this path.",
     "Print help information.",
-    "Specify the path to the ipl.bin file (first CD sector).",
+    "Use this file as the first CD sector (default: an empty sector).",
     "Disable ISO padding mandated by the CD-ROM specification.",
     "Offset at the beginning of the ISO, in sectors.",
     "Disable progress messages.",
+    "Program name in the boot sector (at most 22 characters).",
     "Enable more verbose messages."};
 
 uint32_t iso_offset_sectors = 0;
 bool iso_pad = true;
+std::string program_title;
 typedef enum {
   VERBOSITY_QUIET = 0,
   VERBOSITY_INFO = 1,
@@ -134,6 +145,9 @@ static bool ends_with(const std::string &haystack, const std::string &needle,
 
 #define SECTOR_SIZE 2048
 #define SECTORS_PER_SECOND 75
+
+#define IPL_TITLE_OFFSET 0x6A
+#define IPL_TITLE_SIZE 22
 
 static const char cd_symbol_prefix[] = "__cd_";
 static const char ipl_system[] = "PC Engine CD-ROM SYSTEM";
@@ -318,12 +332,12 @@ public:
     uint32_t sectors_written = 0;
 
     _stream.seekg(0, std::ios::beg);
-    do {
+    while (sectors_written < sectors()) {
       _stream.read(buffer, SECTOR_SIZE);
       memset(buffer + _stream.gcount(), 0, SECTOR_SIZE - _stream.gcount());
       out.write(buffer, SECTOR_SIZE);
       sectors_written++;
-    } while (_stream.gcount() > 0);
+    }
 
     assert(sectors_written == sectors());
   }
@@ -345,7 +359,7 @@ public:
                                  std::istreambuf_iterator<char>());
 
     // Parse ELF header.
-    if (!memcpy(&elf_data[EI_MAG0], ELFMAG, 4)) {
+    if (elf_data.size() < 52 || memcmp(&elf_data[EI_MAG0], ELFMAG, 4) != 0) {
       error(1, "Not a valid ELF file!");
     } else if (byte_at(elf_data, EI_CLASS) != ELFCLASS32) {
       error(1, "Not a 32-bit ELF file!");
@@ -460,6 +474,12 @@ public:
     for (auto i = 0; i < shdr_count; i++) {
       uint32_t shdr = shdr_offset + (shdr_size * i);
       if (int_at(elf_data, shdr + ELF32_SHDR_TYPE) == SHT_RELA) {
+        // Only relocations in loaded sections change the disc contents.
+        uint32_t target = shdr_offset + shdr_size * int_at(
+            elf_data, shdr + offsetof(Elf32_Shdr, sh_info));
+        if (!(int_at(elf_data, target + offsetof(Elf32_Shdr, sh_flags)) &
+              SHF_ALLOC))
+          continue;
         uint32_t rela_offset = int_at(elf_data, shdr + ELF32_SHDR_OFFSET);
         uint32_t rela_size = int_at(elf_data, shdr + ELF32_SHDR_ENTSIZE);
         uint32_t rela_count = int_at(elf_data, shdr + ELF32_SHDR_SIZE);
@@ -622,7 +642,13 @@ public:
       out.write(ipl_system, sizeof(ipl_system));
       out.write(ipl_copyright, sizeof(ipl_copyright));
 
-      // TODO: Program name.
+      // Program name, padded with spaces, at offset 0x6A.
+      char title[IPL_TITLE_SIZE];
+      memset(title, ' ', sizeof(title));
+      memcpy(title, program_title.data(),
+             std::min(program_title.size(), sizeof(title)));
+      out.seekp(start + IPL_TITLE_OFFSET, std::ios::beg);
+      out.write(title, sizeof(title));
     }
   }
 
@@ -657,7 +683,7 @@ public:
           strtab_name(int_at(elf_data, sym + ELF32_SYM_NAME));
       uint32_t sym_value = int_at(elf_data, sym + ELF32_SYM_VALUE);
       uint16_t sym_shndx = short_at(elf_data, sym + ELF32_SYM_SHNDX);
-      if (sym_name == name && sym_shndx == SHN_ABS) {
+      if (sym_name == name && sym_shndx != SHN_UNDEF) {
         return sym_value;
       }
     }
@@ -704,18 +730,96 @@ private:
 
 static const std::string elf_ext = ".elf";
 
-static bool try_append_ipl(Disc &disc, std::string name) {
-  std::vector<char> buffer(2048);
-  std::ifstream file(name, std::ios_base::binary);
-  if (!file.good())
-    return false;
-  file.read(&buffer[0], SECTOR_SIZE);
-  if (file.gcount() != SECTOR_SIZE)
-    return false;
+/**
+ * Add the first sector of the data track to the disc.
+ *
+ * The System Card reads the boot information from the second sector of the
+ * first data track. The first sector is not used to boot, so an empty sector
+ * is correct when the user does not give one.
+ *
+ * @param disc The disc to add the sector to.
+ * @param name The file to read the sector from, or an empty string for an
+ *             empty sector.
+ * @return false if the file cannot be read.
+ */
+static bool append_first_sector(Disc &disc, const std::string &name) {
+  std::vector<char> buffer(SECTOR_SIZE, 0);
+  if (!name.empty()) {
+    std::ifstream file(name, std::ios_base::binary);
+    if (!file.good())
+      return false;
+    file.read(&buffer[0], SECTOR_SIZE);
+    if (file.gcount() != SECTOR_SIZE)
+      return false;
+  }
 
   disc.add(
       std::make_shared<ArrayDiscEntry>(ArrayDiscEntry("sector_0", buffer)));
   return true;
+}
+
+/**
+ * Get the file name part of a path.
+ *
+ * @param path The path.
+ * @return The text after the last slash or backslash.
+ */
+static std::string base_name(const std::string &path) {
+  size_t slash = path.find_last_of("/\\");
+  return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+/**
+ * Write a cue sheet: the ISO image is track 1, the data track, and each
+ * audio file is one more track.
+ *
+ * @param cue_path The path of the cue sheet to write.
+ * @param iso_path The path of the ISO image.
+ * @param audio_paths The audio files, in track order.
+ *
+ * The sheet refers to each file by its file name only, so keep the files in
+ * the directory of the sheet.
+ */
+static void write_cue(const std::string &cue_path, const std::string &iso_path,
+                      const std::vector<std::string> &audio_paths) {
+  std::ofstream cue(cue_path);
+  if (!cue.good())
+    error(1, "Error opening \"%s\" for writing.", cue_path.c_str());
+  cue << "FILE \"" << base_name(iso_path) << "\" BINARY\n";
+  cue << "  TRACK 01 MODE1/2048\n";
+  cue << "    INDEX 01 00:00:00\n";
+  int track = 2;
+  for (const auto &audio : audio_paths) {
+    if (track > 99)
+      error(1, "A disc can have at most 99 tracks.");
+    std::ifstream probe(audio, std::ios_base::binary);
+    if (!probe.good())
+      error(1, "Error opening audio file \"%s\".", audio.c_str());
+    char number[3];
+    snprintf(number, sizeof(number), "%02d", track++);
+    cue << "FILE \"" << base_name(audio) << "\" "
+        << (ends_with(audio, ".wav", false) ? "WAVE" : "BINARY") << "\n";
+    cue << "  TRACK " << number << " AUDIO\n";
+    // The Red Book needs a 2 second pause between a data and an audio track.
+    if (track == 3)
+      cue << "    PREGAP 00:02:00\n";
+    cue << "    INDEX 01 00:00:00\n";
+  }
+  log(VERBOSITY_INFO, "Wrote cue sheet \"%s\"", cue_path.c_str());
+}
+
+/**
+ * Remove a file name extension, if the name ends with it.
+ *
+ * @param name The file name.
+ * @param ext The extension, with its dot.
+ * @return The name without the extension.
+ */
+static std::string strip_extension(const std::string &name,
+                                   const std::string &ext) {
+  if (ends_with(name, ext, false))
+    return name.substr(0, name.size() - ext.size());
+  return name;
 }
 
 static void add_file(Disc &disc, std::string filename) {
@@ -737,7 +841,11 @@ static void usage(int return_code) {
   if (return_code == 0) {
     printf("pce-mkcd - create ISO image for pce-cd target\n\n");
   }
-  printf("Usage: pce-mkcd <output.iso> <files...>\n\nOptions:\n");
+  printf("Usage: pce-mkcd [options] <output.iso> <files...>\n"
+         "       pce-mkcd [options] <program.elf>\n\n"
+         "The second form makes <program>.iso and <program>.cue (or, if the\n"
+         "name ends in .cue, <program>.cue and its .iso) from one boot program.\n"
+         "clang runs it after each link of a pce-cd program.\n\nOptions:\n");
   const struct parg_option *option = long_options;
   const char **description = long_option_descriptions;
   while (option->name != nullptr) {
@@ -758,7 +866,9 @@ static void usage(int return_code) {
 
 int main(int argc, char **argv) {
   struct parg_state ps;
-  std::string ipl_path = "ipl.bin";
+  std::string ipl_path;
+  std::string cue_path;
+  std::vector<std::string> audio_paths;
   Disc disc;
 
   parg_init(&ps);
@@ -768,6 +878,12 @@ int main(int argc, char **argv) {
   while ((optval = parg_getopt_long(&ps, optend, argv, short_options,
                                     long_options, nullptr)) != -1) {
     switch (optval) {
+    case P_ARG_AUDIO:
+      audio_paths.push_back(ps.optarg);
+      break;
+    case P_ARG_CUE:
+      cue_path = ps.optarg;
+      break;
     case P_ARG_HELP:
       usage(0);
       break;
@@ -783,34 +899,78 @@ int main(int argc, char **argv) {
     case P_ARG_QUIET:
       verbosity = VERBOSITY_QUIET;
       break;
+    case P_ARG_TITLE:
+      program_title = ps.optarg;
+      break;
     case P_ARG_VERBOSE:
       verbosity = VERBOSITY_VERBOSE;
       break;
     }
   }
 
-  if ((argc - optend) < 2) {
-    usage(1);
-  }
+  std::string iso_path;
+  std::vector<std::string> inputs;
 
-  if (!try_append_ipl(disc, ipl_path)) {
-    error(1, "Could not locate 'ipl.bin' file!");
-  }
+  if ((argc - optend) == 1 && ends_with(argv[optend], ".elf", false)) {
+    // Post-link mode: clang gives only "<output>.elf". Make a disc from it
+    // only if it is a boot program; other programs go on a disc that the
+    // user makes later, with more files.
+    std::string elf_path = argv[optend];
+    ElfDiscEntry probe(elf_path);
+    if (!probe.resolve_symbol("__pce_cd_boot").has_value())
+      return 0;
 
-  for (int i = optend + 1; i < argc; i++) {
-    if (argv[i][0] == '@') {
-      std::ifstream list(argv[i] + 1);
-      if (list.is_open()) {
+    std::string output = strip_extension(elf_path, ".elf");
+    if (ends_with(output, ".cue", false)) {
+      cue_path = output;
+      iso_path = strip_extension(output, ".cue") + ".iso";
+    } else {
+      iso_path = output;
+      cue_path = strip_extension(output, ".iso") + ".cue";
+    }
+    inputs.push_back(elf_path);
+    if (verbosity == VERBOSITY_INFO)
+      verbosity = VERBOSITY_QUIET;
+  } else {
+    if ((argc - optend) < 2) {
+      usage(1);
+    }
+    iso_path = argv[optend];
+    for (int i = optend + 1; i < argc; i++) {
+      if (argv[i][0] == '@') {
+        std::ifstream list(argv[i] + 1);
+        if (!list.is_open())
+          error(1, "Error opening list file \"%s\".", argv[i] + 1);
         std::string line;
         while (std::getline(list, line)) {
-          if (!starts_with(line, "#")) {
-            add_file(disc, line);
+          if (!line.empty() && !starts_with(line, "#")) {
+            inputs.push_back(line);
           }
         }
+      } else {
+        inputs.push_back(argv[i]);
       }
-    } else {
-      add_file(disc, argv[i]);
     }
+  }
+
+  if (!audio_paths.empty() && cue_path.empty())
+    error(1, "Audio tracks need a cue sheet: give --cue.");
+
+  if (program_title.empty() && !inputs.empty()) {
+    // Use the file name of the boot program, without its extension.
+    std::string name = strip_extension(inputs[0], ".elf");
+    size_t slash = name.find_last_of("/\\");
+    program_title = slash == std::string::npos ? name : name.substr(slash + 1);
+    program_title = strip_extension(strip_extension(program_title, ".iso"),
+                                    ".cue");
+  }
+
+  if (!append_first_sector(disc, ipl_path)) {
+    error(1, "Could not read the first sector from \"%s\"!", ipl_path.c_str());
+  }
+
+  for (const auto &input : inputs) {
+    add_file(disc, input);
   }
 
   if (disc.entries().size() < 2) {
@@ -820,11 +980,16 @@ int main(int argc, char **argv) {
 
   disc.finalize();
 
-  std::ofstream outf(argv[optend], std::ios_base::binary);
-  if (!outf.good()) {
-    error(1, "Error opening \"%s\" for writing.", argv[1]);
+  {
+    std::ofstream outf(iso_path, std::ios_base::binary | std::ios_base::trunc);
+    if (!outf.good()) {
+      error(1, "Error opening \"%s\" for writing.", iso_path.c_str());
+    }
+    disc.write(outf);
   }
-  disc.write(outf);
+
+  if (!cue_path.empty())
+    write_cue(cue_path, iso_path, audio_paths);
 
   return 0;
 }
