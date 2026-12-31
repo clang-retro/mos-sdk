@@ -42,6 +42,7 @@ bool pce_cdb_vram_in_use(void) { return *__vram_write_flag != 0; }
 
 __attribute__((noreturn)) void pce_cdb_start(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x00));
+  __builtin_unreachable();
 }
 
 uint8_t pce_cdb_cd_reset(void) {
@@ -49,7 +50,7 @@ uint8_t pce_cdb_cd_reset(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x01)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -62,7 +63,7 @@ void pce_cdb_cd_base(pce_sector_t base, uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x02)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 uint8_t pce_cdb_cd_read(pce_sector_t sector, uint8_t address_type,
@@ -77,7 +78,7 @@ uint8_t pce_cdb_cd_read(pce_sector_t sector, uint8_t address_type,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x03)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -88,7 +89,7 @@ void pce_cdb_cd_seek(pce_sector_t sector) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x04)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 __attribute__((noreturn)) void pce_cdb_cd_exec(pce_sector_t sector,
@@ -104,7 +105,8 @@ __attribute__((noreturn)) void pce_cdb_cd_exec(pce_sector_t sector,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x05)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
+  __builtin_unreachable();
 }
 
 uint8_t pce_cdb_cdda_play(uint8_t start_type, pce_sector_t start,
@@ -121,7 +123,7 @@ uint8_t pce_cdb_cdda_play(uint8_t start_type, pce_sector_t start,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x06)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -134,7 +136,7 @@ uint8_t pce_cdb_cdda_search(pce_sector_t sector, uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x07)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -143,7 +145,7 @@ uint8_t pce_cdb_cdda_pause(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x08)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -152,7 +154,7 @@ static uint8_t pce_cdb_cd_status(uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x09)
                                      : "=a"(result)
                                      : "a"(mode)
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -166,7 +168,7 @@ uint8_t pce_cdb_cdda_read_subcode_q(pce_cdb_subq_data_t *buffer) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0A)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -177,7 +179,7 @@ static uint8_t pce_cdb_cd_read_toc(pce_cdb_toc_data_t *buffer, uint8_t type) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0B)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -206,7 +208,7 @@ uint8_t pce_cdb_cd_scan(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0C)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -216,7 +218,7 @@ bool pce_cdb_cd_read_subcode_bits(uint8_t *buffer) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0D)
                                      : "=a"(value), "=c"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   *buffer = value;
   return !result;
 }
@@ -226,22 +228,22 @@ uint16_t pce_cdb_cdda_read_sample(uint8_t channel) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0E)
                                      : "=x"(x), "=y"(y), "+a"(channel)
                                      :
-                                     : "p");
+                                     : "p", "memory");
   return (y << 8) | x;
 }
 
 void pce_cdb_fader(uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x0F)
-                                     : "=a"(mode)
+                                     : "+a"(mode)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
 }
 
 void pce_cdb_adpcm_reset(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x10)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 uint8_t pce_cdb_adpcm_read_from_cd(pce_sector_t sector, uint8_t length,
@@ -256,7 +258,7 @@ uint8_t pce_cdb_adpcm_read_from_cd(pce_sector_t sector, uint8_t length,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x11)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -270,7 +272,7 @@ uint8_t pce_cdb_adpcm_read_next_cd(pce_sector_t sector, uint8_t length) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x11)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -284,7 +286,7 @@ uint8_t pce_cdb_adpcm_write_to_ram(uint16_t source, uint8_t dest_type,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x12)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -298,7 +300,7 @@ uint8_t pce_cdb_adpcm_read_from_ram(uint8_t source_type, uint16_t source,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x13)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -312,7 +314,7 @@ uint8_t pce_cdb_adpcm_play(uint16_t address, uint16_t length, uint8_t divider,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x14)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -322,7 +324,7 @@ uint8_t pce_cdb_adpcm_continue(uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x14)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -339,7 +341,7 @@ uint8_t pce_cdb_adpcm_stream(pce_sector_t sector, pce_sector_t length,
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x15)
                                      : "=a"(result)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
   return result;
 }
 
@@ -347,7 +349,7 @@ void pce_cdb_adpcm_stop(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x16)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 uint16_t pce_cdb_adpcm_status(void) {
@@ -355,7 +357,7 @@ uint16_t pce_cdb_adpcm_status(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x17)
                                      : "=a"(a), "=x"(x)
                                      :
-                                     : "y", "p");
+                                     : "y", "p", "memory");
   return (x << 8) | a;
 }
 
@@ -366,7 +368,7 @@ uint16_t pce_cdb_version(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x1E)
                                      : "=x"(x), "=y"(y)
                                      :
-                                     : "a", "p");
+                                     : "a", "p", "memory");
   return (x << 8) | y;
 }
 
@@ -377,7 +379,7 @@ void pce_cdb_irq_set(uint8_t type, void (*irq_handler)(void)) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x1F)
                                      : "+a"(type), "+x"(x), "+y"(y)
                                      :
-                                     : "p");
+                                     : "p", "memory");
 }
 
 void pce_cdb_irq_enable(uint8_t mask) { *__irq_flags |= mask; }
@@ -392,7 +394,7 @@ void pce_cdb_vdc_bg_set_size(uint8_t size) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x23)
                                      : "+a"(size)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
 }
 
 bool pce_cdb_vdc_set_resolution(uint8_t clock, uint8_t width_tiles,
@@ -402,7 +404,7 @@ bool pce_cdb_vdc_set_resolution(uint8_t clock, uint8_t width_tiles,
                                      : "=c"(result), "+a"(clock),
                                        "+x"(width_tiles), "+y"(height_tiles)
                                      :
-                                     : "p");
+                                     : "p", "memory");
   return !result;
 }
 
@@ -410,105 +412,105 @@ void pce_cdb_vdc_set_copy(uint8_t mode) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x26)
                                      : "+a"(mode)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_set_bg_column_copy(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x27)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_set_bg_row_copy(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x28)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_wait_vblank(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x29)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_irq_scanline_enable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2A)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_irq_scanline_disable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2B)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_irq_vblank_enable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2C)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_irq_vblank_disable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2D)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_bg_enable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2E)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_bg_disable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x2F)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_sprite_enable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x30)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_sprite_disable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x31)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_bg_sprite_enable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x32)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_bg_sprite_disable(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x33)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_vram_configure_dma(uint8_t value) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x34)
                                      : "+a"(value)
                                      :
-                                     : "x", "y", "p");
+                                     : "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_sprite_table_set_vram_addr(uint16_t address) {
@@ -516,21 +518,21 @@ void pce_cdb_vdc_sprite_table_set_vram_addr(uint16_t address) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x35)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_sprite_table_clear(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x36)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_sprite_table_put(void) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x37)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 }
 
 void pce_cdb_vdc_irq_scanline_set(uint16_t line) {
@@ -538,23 +540,23 @@ void pce_cdb_vdc_irq_scanline_set(uint16_t line) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x38)
                                      : "+a"(a), "+x"(x)
                                      :
-                                     : "y", "p");
+                                     : "y", "p", "memory");
 }
 
 void pce_cdb_vdc_vram_read_at(uint16_t addr) {
   uint8_t a = addr, x = addr >> 8;
-  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x38)
+  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x39)
                                      : "+a"(a), "+x"(x)
                                      :
-                                     : "y", "p");
+                                     : "y", "p", "memory");
 }
 
 void pce_cdb_vdc_vram_write_at(uint16_t addr) {
   uint8_t a = addr, x = addr >> 8;
-  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x38)
+  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x3A)
                                      : "+a"(a), "+x"(x)
                                      :
-                                     : "y", "p");
+                                     : "y", "p", "memory");
 }
 
 uint8_t pce_cdb_bin_to_bcd(uint8_t value) {
@@ -562,8 +564,8 @@ uint8_t pce_cdb_bin_to_bcd(uint8_t value) {
   bool result_flag;
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x3C)
                                      : "=a"(result_value), "=c"(result_flag)
-                                     :
-                                     : "x", "y", "p");
+                                     : "a"(value)
+                                     : "x", "y", "p", "memory");
   return result_flag ? 0xFF : result_value;
 }
 
@@ -572,8 +574,8 @@ uint8_t pce_cdb_bcd_to_bin(uint8_t value) {
   bool result_flag;
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x3D)
                                      : "=a"(result_value), "=c"(result_flag)
-                                     :
-                                     : "x", "y", "p");
+                                     : "a"(value)
+                                     : "x", "y", "p", "memory");
   return result_flag ? 0xFF : result_value;
 }
 
@@ -583,7 +585,7 @@ uint16_t pce_cdb_mul_u8(uint8_t a, uint8_t b) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x3F)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
   return *__cx;
 }
 
@@ -593,7 +595,7 @@ int16_t pce_cdb_mul_s8(int8_t a, int8_t b) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x40)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
   return *__cx;
 }
 
@@ -603,17 +605,17 @@ uint32_t pce_cdb_mul_u16(uint16_t a, uint16_t b) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x41)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
   return *__cx_dx;
 }
 
 pce_cdb_divmod_u16_result_t pce_cdb_divmod_u16(uint16_t a, uint16_t b) {
   *__ax = a;
   *__bx = b;
-  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x42)
+  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x43)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 
   pce_cdb_divmod_u16_result_t result;
   result.quot = *__cx;
@@ -624,10 +626,10 @@ pce_cdb_divmod_u16_result_t pce_cdb_divmod_u16(uint16_t a, uint16_t b) {
 pce_cdb_divmod_s16_result_t pce_cdb_divmod_s16(int16_t a, int16_t b) {
   *__ax = a;
   *__bx = b;
-  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x43)
+  __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x42)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
 
   pce_cdb_divmod_s16_result_t result;
   result.quot = *__cx;
@@ -640,7 +642,7 @@ uint8_t pce_cdb_sqrt(uint16_t a) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x44)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
   return *__cl;
 }
 
@@ -652,7 +654,7 @@ bool pce_cdb_ram_query(uint8_t *bank_start, uint8_t *bank_size) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x4A)
                                      : "=c"(result), "=a"(start), "=x"(size)
                                      :
-                                     : "y", "p");
+                                     : "y", "p", "memory");
   if (bank_start != NULL)
     *bank_start = start;
   if (bank_size != NULL)
@@ -663,14 +665,14 @@ bool pce_cdb_ram_query(uint8_t *bank_start, uint8_t *bank_size) {
 void pce_cdb_colors_bg_none(void) { *__color_bgc_length = 0; }
 
 void pce_cdb_colors_bg_at(void *address, uint8_t count) {
-  *__color_bgc_addr = (uint16_t)&address;
+  *__color_bgc_addr = (uint16_t)address;
   *__color_bgc_length = (uint8_t)count;
 }
 
 void pce_cdb_colors_sprite_none(void) { *__color_sprc_length = 0; }
 
 void pce_cdb_colors_sprite_at(void *address, uint8_t count) {
-  *__color_sprc_addr = (uint16_t)&address;
+  *__color_sprc_addr = (uint16_t)address;
   *__color_sprc_length = (uint8_t)count;
 }
 
@@ -681,7 +683,7 @@ static bool pce_cdb_colors_cmd(uint8_t cmd) {
   __attribute__((leaf)) asm volatile(ASM_BIOSCALL(0x4C)
                                      :
                                      :
-                                     : "a", "x", "y", "p");
+                                     : "a", "x", "y", "p", "memory");
   return true;
 }
 
