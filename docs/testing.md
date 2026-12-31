@@ -43,6 +43,10 @@ x86 assembly) and the few that fail with stock llvm-mos as well. With
 clang-retro/llvm, 1359 of 1514 pass at `-Os` and 1354 at `-O0`. The math
 library makes two more tests pass than with stock llvm-mos.
 
+[`tests/pce-cd/run-tests.sh`](../tests/pce-cd/run-tests.sh) starts the
+PC Engine CD tests in MAME with the open System Card of the SDK. Refer to
+[pce-cd.md](pce-cd.md#tests).
+
 The [CI](../.github/workflows/check.yml) builds the SDK with every platform's
 examples, and runs both, once clang-retro/llvm's llvm-prebuilt release has
 the MOS target.

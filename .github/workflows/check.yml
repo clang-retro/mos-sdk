@@ -4,6 +4,8 @@
 # libraries, libc++ from the same LLVM commit, and the examples), run the
 # tests in mos-sim at -Os, -O0 and -O2 (the C++26 tests at -Os only), and
 # run the GCC C torture execute tests at -Os against their expected failures.
+# The PC Engine CD tests run in MAME on a push to main, and on a pull request
+# that changes the PC Engine files.
 name: Check
 
 on:
@@ -16,6 +18,8 @@ on:
 
 permissions:
   contents: read
+  # To list the files of a pull request.
+  pull-requests: read
 
 concurrency:
   group: check-${{ github.ref }}
@@ -36,6 +40,7 @@ jobs:
         run: |
           sh -n build-sdk.sh
           sh -n tests/run-tests.sh
+          sh -n tests/pce-cd/run-tests.sh
           python3 -m py_compile tests/torture/run-torture.py
       - name: Get clang
         env:
@@ -85,6 +90,24 @@ jobs:
       - name: Tests
         if: env.HAVE_MOS == '1'
         run: tests/run-tests.sh
+      - name: Find PC Engine changes
+        id: pce
+        if: env.HAVE_MOS == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR" ]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
+            echo "$files" | grep -E '^(mos-platform/pce|utils/pce-mkcd/|tests/pce-cd/|examples/pce-cd/|\.github/workflows/check\.yml)' || exit 0
+          fi
+          echo "run=1" >> "$GITHUB_OUTPUT"
+      - name: PC Engine CD tests
+        if: steps.pce.outputs.run == '1'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mame
+          MAME=/usr/games/mame tests/pce-cd/run-tests.sh
       - name: Get the torture tests
         if: env.HAVE_MOS == '1'
         uses: actions/checkout@v7
