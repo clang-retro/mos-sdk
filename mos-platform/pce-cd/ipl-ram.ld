@@ -9,3 +9,4 @@ MEMORY {
 REGION_ALIAS("c_writeable", console_ram)
 
 INCLUDE cd-sections.ld
+INCLUDE cd-boot.ld
